@@ -9,7 +9,7 @@ import {
     ATTRIBUTE_KEYS, MODES, PERFECT_DAY, CLEAN_DAY_XP, MAX_JUDGED_DAYS, COMBO_THRESHOLD, SHOP_ITEMS,
     levelFromXp, titleForLevel, maxHp, comboMultiplier, xpToNext, attributeForHabit, isBadHabit, isLogCompleted, isLogSatisfied, logTier, isActiveOn,
     computeHabitReward, computeHabitGoalBonus, computeBadHabitPenalty, computeMissedDailyDamage,
-    computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty, GOAL_MILESTONES, goalMilestoneReward,
+    computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty, GOAL_MILESTONES, goalMilestoneReward, DEFAULT_ATTRIBUTE, toAttribute,
 } from './rules.js';
 import type { ShopItem } from './rules.js';
 import type { Attribute, DifficultyMode, GameDelta, GamePayload, JudgmentDay, PlayerState } from '../types/game';
@@ -58,8 +58,9 @@ export async function getPlayerState(row?: PlayerRow): Promise<PlayerState> {
 
     const attributes = {} as PlayerState['attributes'];
     for (const key of ATTRIBUTE_KEYS) {
-        const found = byAttr.find(a => a.attribute === key);
-        attributes[key] = levelFromXp(Math.max(0, found?.xp ?? 0));
+        // Legacy attribute names count toward their virtue
+        const xp = byAttr.filter(a => toAttribute(a.attribute) === key).reduce((acc, a) => acc + a.xp, 0);
+        attributes[key] = levelFromXp(Math.max(0, xp));
     }
 
     const mhp = maxHp(totals.level);
@@ -274,7 +275,7 @@ class Game {
         if (next > 0) {
             await this.insert({
                 type: 'bad_habit', sourceId: habit.id, date, gold: -pen.gold * next, hp: -pen.hp * next,
-                xp: xpFor(next), attribute: cleanXp > 0 ? 'spirit' : null,
+                xp: xpFor(next), attribute: cleanXp > 0 ? 'temperance' : null,
                 label: habit.name, meta: { count: next },
             });
         }
@@ -298,7 +299,7 @@ class Game {
         ]);
         for (const goal of views) {
             const pct = Math.round(goal.progress * 1000) / 10;
-            const attribute = goal.attribute ?? 'discipline';
+            const attribute = toAttribute(goal.attribute) ?? DEFAULT_ATTRIBUTE;
             for (const m of GOAL_MILESTONES) {
                 const ev = events.find(e => e.sourceId === goal.id && (e.meta as { threshold?: number } | null)?.threshold === m.pct);
                 const reached = pct >= m.pct;
@@ -404,7 +405,7 @@ export async function completeQuest(id: string, today: string) {
     const g = await Game.load();
     if (quest.status !== 'done') {
         const r = computeQuestReward(quest, today, g.mode);
-        const attribute = (quest.attribute as Attribute | null) ?? 'discipline';
+        const attribute = toAttribute(quest.attribute) ?? DEFAULT_ATTRIBUTE;
         await db.update(quests).set({ status: 'done', completedAt: today }).where(eq(quests.id, id));
         const ev = await g.insert({
             type: 'quest', sourceId: id, date: today, xp: r.xp, gold: r.gold, attribute,
@@ -439,7 +440,7 @@ export async function toggleQuestStep(stepId: string, today: string) {
 
     if (done) {
         const xp = computeQuestStepXp(g.mode);
-        const attribute = (quest?.attribute as Attribute | null) ?? 'discipline';
+        const attribute = toAttribute(quest?.attribute) ?? DEFAULT_ATTRIBUTE;
         const ev = await g.insert({ type: 'quest_step', sourceId: stepId, date: today, xp, attribute, label: step.title });
         if (ev) g.deltas.push({ label: step.title, xp, gold: 0, hp: 0, attribute, tone: 'reward' });
     } else {
@@ -553,7 +554,7 @@ export async function judgeDays(today: string): Promise<{ report: JudgmentDay[];
 
         // The unique (type, date) index makes judging idempotent across concurrent calls.
         const ev = await g.insert({
-            type: 'judgment', date, xp: cleanXp, attribute: cleanXp > 0 ? 'spirit' : null,
+            type: 'judgment', date, xp: cleanXp, attribute: cleanXp > 0 ? 'temperance' : null,
             hp: regen - damage, label: 'Juicio diario', meta: { ...day, missed: missed.map(h => h.name) },
         });
         if (!ev) continue;

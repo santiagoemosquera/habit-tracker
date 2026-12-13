@@ -1,4 +1,4 @@
-export type Attribute = 'vitality' | 'intellect' | 'discipline' | 'charisma' | 'spirit';
+export type Attribute = 'wisdom' | 'serenity' | 'temperance' | 'courage' | 'kindness';
 
 export type HabitKind = 'good' | 'bad';
 export type GoodDifficulty = 'trivial' | 'easy' | 'medium' | 'hard';

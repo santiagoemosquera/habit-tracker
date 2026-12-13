@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import {
-    ATTRIBUTES, ATTRIBUTE_KEYS, QUEST_PRESETS, computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty,
+    ATTRIBUTES, ATTRIBUTE_KEYS, DEFAULT_ATTRIBUTE, QUEST_PRESETS, toAttribute, computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty,
 } from '../game/rules';
 import type { Attribute, Goal, Quest, QuestSize } from '../types/game';
 import { parseLocalDate } from '../utils/dateHelpers';
@@ -26,7 +26,7 @@ const QuestForm: React.FC<QuestFormProps> = ({ initial, goals, onSubmit, onCance
     const [title, setTitle] = useState(initial?.title ?? '');
     const [notes, setNotes] = useState(initial?.notes ?? '');
     const [size, setSize] = useState<QuestSize>(initial?.size ?? 'small');
-    const [attribute, setAttribute] = useState<Attribute>(initial?.attribute ?? 'discipline');
+    const [attribute, setAttribute] = useState<Attribute>(toAttribute(initial?.attribute) ?? DEFAULT_ATTRIBUTE);
     const [deadline, setDeadline] = useState(initial?.deadline ?? '');
     const [penalizeOverdue, setPenalizeOverdue] = useState(initial?.penalizeOverdue ?? false);
     const [customize, setCustomize] = useState(initial?.customXp != null || initial?.customGold != null);
@@ -103,7 +103,7 @@ const QuestForm: React.FC<QuestFormProps> = ({ initial, goals, onSubmit, onCance
             </div>
 
             <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Atributo</label>
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Virtud</label>
                 <div className="flex flex-wrap gap-2">
                     {ATTRIBUTE_KEYS.map(key => (
                         <button
@@ -237,7 +237,7 @@ const QuestCard: React.FC<QuestCardProps> = ({ quest, goal, onChange, onRemove, 
     const mode = player?.mode ?? 'normal';
     const done = quest.status === 'done';
     const reward = computeQuestReward(quest, todayStr(), mode);
-    const attr = ATTRIBUTES[quest.attribute ?? 'discipline'];
+    const attr = ATTRIBUTES[toAttribute(quest.attribute) ?? DEFAULT_ATTRIBUTE];
     const stepsDone = quest.steps.filter(s => s.done).length;
 
     const run = async (fn: () => Promise<void>) => {

@@ -9,7 +9,7 @@ import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } f
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import { useHabits } from '../context/HabitContext';
-import { ATTRIBUTES, ATTRIBUTE_KEYS, GOAL_MILESTONES, average, goalMilestoneReward, yearElapsed } from '../game/rules';
+import { ATTRIBUTES, ATTRIBUTE_KEYS, GOAL_MILESTONES, toAttribute, average, goalMilestoneReward, yearElapsed } from '../game/rules';
 import type { Attribute, Goal, GoalMetric, GoalMetricInput, GoalMetricKind, HabitMetricMode } from '../types/game';
 import { parseLocalDate } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
@@ -107,7 +107,7 @@ interface GoalFormProps {
 const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }) => {
     const [title, setTitle] = useState(initial?.title ?? '');
     const [description, setDescription] = useState(initial?.description ?? '');
-    const [attribute, setAttribute] = useState<Attribute | null>(initial?.attribute ?? null);
+    const [attribute, setAttribute] = useState<Attribute | null>(toAttribute(initial?.attribute));
     const [goalYear, setGoalYear] = useState(initial?.year ?? year);
     const [saving, setSaving] = useState(false);
 
@@ -151,7 +151,7 @@ const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }
                         className="mt-1 block w-24 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent font-normal" />
                 </label>
                 <div className="flex-1 min-w-[14rem]">
-                    <span className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Atributo que entrena</span>
+                    <span className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Virtud</span>
                     <div className="flex flex-wrap gap-1.5">
                         {ATTRIBUTE_KEYS.map(key => (
                             <button key={key} type="button" onClick={() => setAttribute(a => a === key ? null : key)}
@@ -490,7 +490,8 @@ const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit })
     const { applyGame, notify } = useGame();
     const [busy, setBusy] = useState(false);
     const [addingMetric, setAddingMetric] = useState(false);
-    const attr = goal.attribute ? ATTRIBUTES[goal.attribute] : null;
+    const attrKey = toAttribute(goal.attribute);
+    const attr = attrKey ? ATTRIBUTES[attrKey] : null;
     const questsDone = goal.quests.filter(q => q.status === 'done').length;
 
     const run = async (fn: () => Promise<GoalResult>) => {

@@ -4,22 +4,38 @@ import type {
     Attribute, BadSeverity, DifficultyMode, GoodDifficulty, LevelProgress, QuestSize,
 } from '../types/game';
 
+// Virtues the character trains (the "attributes" of the RPG)
 export const ATTRIBUTES: Record<Attribute, { label: string; icon: string; color: string; hint: string }> = {
-    vitality: { label: 'Vitalidad', icon: '❤️', color: '#ef4444', hint: 'Ejercicio, sueño, alimentación' },
-    intellect: { label: 'Intelecto', icon: '📘', color: '#3b82f6', hint: 'Lectura, estudio, idiomas' },
-    discipline: { label: 'Disciplina', icon: '⚔️', color: '#f59e0b', hint: 'Trabajo profundo, orden, proyectos' },
-    charisma: { label: 'Carisma', icon: '💬', color: '#ec4899', hint: 'Familia, amigos, networking' },
-    spirit: { label: 'Espíritu', icon: '🧘', color: '#8b5cf6', hint: 'Meditación, journaling, días limpios' },
+    wisdom: { label: 'Sabiduría', icon: '🦉', color: '#3b82f6', hint: 'Lectura, estudio, formación' },
+    serenity: { label: 'Serenidad', icon: '🌊', color: '#06b6d4', hint: 'Meditación, caminatas, calma' },
+    temperance: { label: 'Templanza', icon: '⚖️', color: '#10b981', hint: 'Alimentación, sueño, días sin recaídas' },
+    courage: { label: 'Coraje', icon: '🦁', color: '#f59e0b', hint: 'Trabajo profundo, proyectos, salir de la zona de confort' },
+    kindness: { label: 'Bondad', icon: '🤝', color: '#ec4899', hint: 'Familia, amigos, no criticar' },
 };
 
 export const ATTRIBUTE_KEYS = Object.keys(ATTRIBUTES) as Attribute[];
 
+/** Default virtue when nothing else applies (quests, goals, untagged habits). */
+export const DEFAULT_ATTRIBUTE: Attribute = 'courage';
+
+// Attributes used before they became virtues
+const LEGACY_ATTRIBUTES: Record<string, Attribute> = {
+    intellect: 'wisdom', spirit: 'serenity', vitality: 'temperance', discipline: 'courage', charisma: 'kindness',
+};
+
+/** Maps any stored attribute (including legacy names) to a current virtue. */
+export function toAttribute(value?: string | null): Attribute | null {
+    if (!value) return null;
+    if (value in ATTRIBUTES) return value as Attribute;
+    return LEGACY_ATTRIBUTES[value] ?? null;
+}
+
 const CATEGORY_KEYWORDS: Record<Attribute, string[]> = {
-    vitality: ['salud', 'health', 'fitness', 'gym', 'deporte', 'sport', 'ejercicio', 'cuerpo', 'body', 'nutri', 'sueño', 'sleep'],
-    intellect: ['mente', 'mind', 'estudio', 'study', 'lectura', 'read', 'aprend', 'learn', 'idioma', 'curso'],
-    discipline: ['trabajo', 'work', 'producti', 'proyecto', 'project', 'orden', 'finanz', 'casa', 'home'],
-    charisma: ['social', 'famil', 'amig', 'friend', 'pareja', 'network', 'relacion'],
-    spirit: ['bienestar', 'mindful', 'spirit', 'espiritu', 'espíritu', 'medit', 'journal', 'wellbeing'],
+    wisdom: ['sabidur', 'wisdom', 'mente', 'mind', 'estudio', 'study', 'lectura', 'leer', 'read', 'aprend', 'learn', 'idioma', 'curso', 'formaci'],
+    serenity: ['serenidad', 'calma', 'paz', 'bienestar', 'mindful', 'medit', 'journal', 'camin', 'respir'],
+    temperance: ['templanza', 'salud', 'health', 'aliment', 'comida', 'comer', 'dieta', 'nutri', 'sueño', 'sleep', 'alcohol'],
+    courage: ['coraje', 'valent', 'trabajo', 'work', 'producti', 'proyecto', 'project', 'foco', 'gym', 'deporte', 'ejercicio', 'fitness'],
+    kindness: ['bondad', 'social', 'famil', 'amig', 'friend', 'pareja', 'network', 'relacion', 'critic', 'ayud'],
 };
 
 export const GOOD_PRESETS: Record<GoodDifficulty, { label: string; xp: number; gold: number; hp: number; hint: string }> = {
@@ -151,12 +167,11 @@ export function attributeForCategory(category?: string | null): Attribute {
     for (const attr of ATTRIBUTE_KEYS) {
         if (CATEGORY_KEYWORDS[attr].some(k => c.includes(k))) return attr;
     }
-    return 'discipline';
+    return DEFAULT_ATTRIBUTE;
 }
 
 export function attributeForHabit(habit: Pick<GameHabit, 'attribute' | 'category' | 'tags'>): Attribute {
-    if (habit.attribute && habit.attribute in ATTRIBUTES) return habit.attribute as Attribute;
-    return attributeForTags(habitTags(habit));
+    return toAttribute(habit.attribute) ?? attributeForTags(habitTags(habit));
 }
 
 // --- Tags ---

@@ -5,7 +5,7 @@ import { X, Check, Swords, Skull, SlidersHorizontal } from 'lucide-react';
 import { cn } from '../utils/cn';
 import type { Attribute, HabitKind } from '../types/game';
 import {
-    ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, attributeForTags, habitTags, parseActiveDays, resolveHabitValues,
+    ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, attributeForTags, habitTags, toAttribute, parseActiveDays, resolveHabitValues,
 } from '../game/rules';
 import { TagInput } from './TagChips';
 
@@ -36,7 +36,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
     const [difficulty, setDifficulty] = useState<string>(
         initialHabit?.difficulty || ((initialHabit?.kind || initialKind) === 'bad' ? 'medium' : 'easy')
     );
-    const [attribute, setAttribute] = useState<Attribute | null>(initialHabit?.attribute ?? null);
+    const [attribute, setAttribute] = useState<Attribute | null>(toAttribute(initialHabit?.attribute));
     const [customize, setCustomize] = useState(
         initialHabit?.customXp != null || initialHabit?.customGold != null || initialHabit?.customHp != null
     );
@@ -335,10 +335,10 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         <p className="mt-1.5 text-xs text-slate-400">{presetValues?.hint}</p>
                     </div>
 
-                    {/* Attribute (good habits only; bad-habit clean days always train Espíritu) */}
+                    {/* Attribute (good habits only; bad-habit clean days always train Templanza) */}
                     {!isBad && (
                         <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-2">Atributo que entrena</label>
+                            <label className="block text-sm font-bold text-slate-700 mb-2">Virtudes</label>
                             <div className="flex flex-wrap gap-2">
                                 <button
                                     type="button"
@@ -402,7 +402,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         )}
                         <p className="mt-3 text-xs text-slate-500">
                             {isBad
-                                ? <>Cada recaída: <b className="text-rose-600">−{preview.gold} 🪙 −{preview.hp} ❤️</b>. Cada día sin caer: +5 XP de Espíritu.</>
+                                ? <>Cada recaída: <b className="text-rose-600">−{preview.gold} 🪙 −{preview.hp} ❤️</b>. Cada día sin caer: +5 XP de Templanza.</>
                                 : <>Al completarlo: <b className="text-indigo-600">+{preview.xp} XP +{preview.gold} 🪙</b>
                                     {frequency === 'daily' && <> · Si no lo hacés: <b className="text-rose-600">−{preview.hp} ❤️</b></>}
                                     <span className="text-slate-400"> (antes del combo y del modo de dificultad)</span></>}

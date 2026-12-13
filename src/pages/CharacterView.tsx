@@ -119,7 +119,7 @@ const CharacterView: React.FC = () => {
 
             {/* Attributes */}
             <section className="bg-white dark:bg-zinc-900 rounded-3xl border border-slate-200 dark:border-zinc-800 p-5">
-                <h3 className="font-bold text-lg text-slate-900 dark:text-white">Atributos</h3>
+                <h3 className="font-bold text-lg text-slate-900 dark:text-white">Virtudes</h3>
                 <div className="grid md:grid-cols-2 gap-4 items-center">
                     <div className="h-64">
                         <ResponsiveContainer width="100%" height="100%">

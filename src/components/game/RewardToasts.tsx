@@ -35,7 +35,7 @@ const RewardToasts: React.FC = () => {
                                 </div>
                             )}
                             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">
-                                {t.attribute && t.tone === 'reward' && <span className="mr-1">{ATTRIBUTES[t.attribute].icon}</span>}
+                                {t.attribute && t.tone === 'reward' && ATTRIBUTES[t.attribute] && <span className="mr-1">{ATTRIBUTES[t.attribute].icon}</span>}
                                 {t.label}
                             </p>
                         </div>
