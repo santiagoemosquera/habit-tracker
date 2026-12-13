@@ -1,4 +1,5 @@
-import React, { createContext, useContext, ReactNode, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, ReactNode, useState, useEffect, useRef, useMemo } from 'react';
+import { habitTags, normalizeTags } from '../game/rules';
 import { Habit, HabitLog, HabitStats } from '../types';
 import { calculateStreak } from '../utils/streakUtils';
 import { api } from '../api/client';
@@ -12,7 +13,9 @@ interface HabitContextType {
     addHabit: (habit: Omit<Habit, 'id' | 'archived'>) => Promise<void>;
     updateHabit: (id: string, updates: Partial<Habit>) => Promise<void>;
     deleteHabit: (id: string) => Promise<void>;
-    renameCategory: (oldCategory: string, newCategory: string) => Promise<void>;
+    allTags: string[];
+    renameTag: (oldTag: string, newTag: string) => Promise<void>;
+    removeTag: (tag: string) => Promise<void>;
     reorderHabits: (orderedIds: string[]) => Promise<void>;
     toggleHabitCompletion: (habitId: string, date: string, value?: number) => Promise<void>;
     getHabitStats: (habitId: string) => HabitStats;
@@ -79,23 +82,37 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         }
     };
 
-    const renameCategory = async (oldCategory: string, newCategory: string) => {
-        try {
-            // Optimistic update
-            setHabits(prev => prev.map(h =>
-                h.category === oldCategory ? { ...h, category: newCategory } : h
-            ));
+    // Every tag in use, most used first
+    const allTags = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const h of habits) {
+            if (h.archived) continue;
+            for (const t of habitTags(h)) counts.set(t, (counts.get(t) ?? 0) + 1);
+        }
+        return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
+    }, [habits]);
 
-            // In backend we would probably need a bulk update endpoint, 
-            // but for now we iterate (not efficient but functionally correct for MVP)
-            const habitsToUpdate = habits.filter(h => h.category === oldCategory);
-            await Promise.all(habitsToUpdate.map(h => api.habits.update(h.id, { category: newCategory })));
+    /** Rewrites a tag on every habit that has it (rename, merge into an existing tag, or remove when newTag is empty). */
+    const retag = async (oldTag: string, newTag: string | null) => {
+        const key = oldTag.toLowerCase();
+        const changes = habits
+            .filter(h => habitTags(h).some(t => t.toLowerCase() === key))
+            .map(h => {
+                const tags = normalizeTags(habitTags(h).flatMap(t => (t.toLowerCase() === key ? (newTag ? [newTag] : []) : [t])));
+                return { id: h.id, tags, category: tags[0] ?? 'General' };
+            });
+        const byId = new Map(changes.map(c => [c.id, c]));
+        setHabits(prev => prev.map(h => (byId.has(h.id) ? { ...h, ...byId.get(h.id)! } : h)));
+        try {
+            await Promise.all(changes.map(c => api.habits.update(c.id, { tags: c.tags })));
         } catch (err) {
             console.error(err);
-            setError('Failed to rename category');
-            // Revert on error? Skipping for now
+            setError('Failed to update tags');
         }
     };
+
+    const renameTag = (oldTag: string, newTag: string) => retag(oldTag, newTag.trim() || null);
+    const removeTag = (tag: string) => retag(tag, null);
 
     const reorderHabits = async (orderedIds: string[]) => {
         const orderById = new Map(orderedIds.map((id, index) => [id, index]));
@@ -173,7 +190,7 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     };
 
     return (
-        <HabitContext.Provider value={{ habits, logs, isLoading, error, addHabit, updateHabit, deleteHabit, toggleHabitCompletion, getHabitStats, renameCategory, reorderHabits }}>
+        <HabitContext.Provider value={{ habits, logs, isLoading, error, addHabit, updateHabit, deleteHabit, toggleHabitCompletion, getHabitStats, allTags, renameTag, removeTag, reorderHabits }}>
             {children}
         </HabitContext.Provider>
     );

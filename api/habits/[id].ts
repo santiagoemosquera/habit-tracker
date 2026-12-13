@@ -1,6 +1,7 @@
 import { db } from '../../src/db/index.js';
 import { habits, habitLogs } from '../../src/db/schema.js';
 import { eq } from 'drizzle-orm';
+import { normalizeTags } from '../../src/game/rules.js';
 
 export default async function handler(req: any, res: any) {
     const { id } = req.query;
@@ -11,7 +12,12 @@ export default async function handler(req: any, res: any) {
 
     try {
         if (req.method === 'PATCH') {
-            const updates = req.body;
+            const updates = { ...req.body };
+            // Tags are cleaned server-side; the legacy category mirrors the first tag
+            if (Array.isArray(updates.tags)) {
+                updates.tags = normalizeTags(updates.tags);
+                updates.category = updates.tags[0] ?? 'General';
+            }
             const updatedHabit = await db.update(habits)
                 .set(updates)
                 .where(eq(habits.id, id))

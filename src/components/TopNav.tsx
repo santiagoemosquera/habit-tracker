@@ -1,10 +1,11 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutList, Scroll, Store, User } from 'lucide-react';
+import { LayoutList, Scroll, Store, Target, User } from 'lucide-react';
 import { cn } from '../utils/cn';
 
 const NAV_ITEMS = [
     { to: '/habits', label: 'Hábitos', icon: LayoutList },
+    { to: '/objetivos', label: 'Objetivos', icon: Target },
     { to: '/misiones', label: 'Misiones', icon: Scroll },
     { to: '/tienda', label: 'Tienda', icon: Store },
     { to: '/personaje', label: 'Personaje', icon: User },

@@ -1,4 +1,5 @@
-import { pgTable, text, timestamp, integer, boolean, uuid, date, pgEnum, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, integer, boolean, uuid, date, pgEnum, jsonb, doublePrecision } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const priorityEnum = pgEnum('priority', ['none', 'low', 'medium', 'high']);
 export const statusEnum = pgEnum('status', ['pending', 'completed']);
@@ -6,7 +7,8 @@ export const statusEnum = pgEnum('status', ['pending', 'completed']);
 export const habits = pgTable("habits", {
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),
-    category: text("category").notNull(),
+    category: text("category").notNull(), // legacy: mirrors the first tag (or "General")
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
     frequency: text("frequency").notNull(), // 'daily' | 'weekly'
     goal: integer("goal").notNull(),
     metricType: text("metric_type").notNull().default("boolean"), // 'boolean' | 'numeric'
@@ -92,6 +94,7 @@ export const quests = pgTable("quests", {
     customXp: integer("custom_xp"),
     customGold: integer("custom_gold"),
     penalizeOverdue: boolean("penalize_overdue").default(false).notNull(),
+    goalId: uuid("goal_id").references(() => goals.id, { onDelete: 'set null' }),
     status: text("status").notNull().default("open"), // open|done
     completedAt: date("completed_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
@@ -102,6 +105,51 @@ export const questSteps = pgTable("quest_steps", {
     questId: uuid("quest_id").references(() => quests.id, { onDelete: 'cascade' }).notNull(),
     title: text("title").notNull(),
     done: boolean("done").default(false).notNull(),
+    order: integer("order").notNull().default(0),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+// --- Yearly goals ---
+
+export const goals = pgTable("goals", {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: text("title").notNull(),
+    description: text("description"),
+    year: integer("year").notNull(),
+    attribute: text("attribute"),
+    order: integer("order").notNull().default(0),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const goalMetrics = pgTable("goal_metrics", {
+    id: uuid("id").defaultRandom().primaryKey(),
+    goalId: uuid("goal_id").references(() => goals.id, { onDelete: 'cascade' }).notNull(),
+    kind: text("kind").notNull(), // habit | manual | checklist
+    label: text("label").notNull(),
+    habitId: uuid("habit_id").references(() => habits.id, { onDelete: 'set null' }),
+    habitMode: text("habit_mode"), // sum | days
+    startValue: doublePrecision("start_value").notNull().default(0),
+    targetValue: doublePrecision("target_value"),
+    unit: text("unit"),
+    order: integer("order").notNull().default(0),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const goalCheckins = pgTable("goal_checkins", {
+    id: uuid("id").defaultRandom().primaryKey(),
+    metricId: uuid("metric_id").references(() => goalMetrics.id, { onDelete: 'cascade' }).notNull(),
+    date: date("date").notNull(),
+    value: doublePrecision("value").notNull(),
+    note: text("note"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const goalMilestones = pgTable("goal_milestones", {
+    id: uuid("id").defaultRandom().primaryKey(),
+    metricId: uuid("metric_id").references(() => goalMetrics.id, { onDelete: 'cascade' }).notNull(),
+    title: text("title").notNull(),
+    done: boolean("done").default(false).notNull(),
+    doneAt: date("done_at"),
     order: integer("order").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
 });

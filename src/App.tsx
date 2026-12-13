@@ -10,6 +10,7 @@ import TimerView from './pages/TimerView';
 import Dashboard from './components/Dashboard';
 import HabitDetailView from './pages/HabitDetailView';
 import QuestsView from './pages/QuestsView';
+import GoalsView from './pages/GoalsView';
 import ShopView from './pages/ShopView';
 import CharacterView from './pages/CharacterView';
 
@@ -26,6 +27,7 @@ function App() {
                                     {/* <Route path="today" element={<TodayView />} /> User requested to hide Today view but keep code */}
                                     <Route path="habits" element={<Dashboard />} />
                                     <Route path="habits/:id" element={<HabitDetailView />} />
+                                    <Route path="objetivos" element={<GoalsView />} />
                                     <Route path="misiones" element={<QuestsView />} />
                                     <Route path="tienda" element={<ShopView />} />
                                     <Route path="personaje" element={<CharacterView />} />

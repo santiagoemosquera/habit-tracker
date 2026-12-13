@@ -1,4 +1,7 @@
-import type { GamePayload, GameEvent, JudgmentDay, PlayerState, Quest, QuestStep, Reward } from '../types/game';
+import type { GamePayload, GameEvent, Goal, GoalMetric, GoalMetricInput, JudgmentDay, PlayerState, Quest, QuestStep, Reward } from '../types/game';
+
+type QuestWithGame = Quest & { game?: GamePayload };
+type GoalResult = { goal: Goal | null; game: GamePayload };
 
 const API_BASE = '/api';
 
@@ -112,15 +115,40 @@ export const api = {
     },
     quests: {
         list: () => request<Quest[]>('/quests'),
-        create: (data: Partial<Quest>) => request<Quest>('/quests?action=create', 'POST', data),
-        update: (id: string, data: Partial<Quest>) => request<Quest>(`/quests?action=update&id=${id}`, 'POST', data),
-        delete: (id: string) => request<{ game: GamePayload }>(`/quests?action=delete&id=${id}`, 'POST', {}),
+        create: (data: Partial<Quest>, today: string) => request<QuestWithGame>('/quests?action=create', 'POST', { ...data, today }),
+        update: (id: string, data: Partial<Quest>, today: string) =>
+            request<QuestWithGame>(`/quests?action=update&id=${id}`, 'POST', { ...data, today }),
+        delete: (id: string, today: string) => request<{ game: GamePayload }>(`/quests?action=delete&id=${id}`, 'POST', { today }),
         complete: (id: string, today: string) =>
             request<{ quest: Quest; game: GamePayload }>(`/quests?action=complete&id=${id}`, 'POST', { today }),
-        reopen: (id: string) => request<{ quest: Quest; game: GamePayload }>(`/quests?action=reopen&id=${id}`, 'POST', {}),
+        reopen: (id: string, today: string) =>
+            request<{ quest: Quest; game: GamePayload }>(`/quests?action=reopen&id=${id}`, 'POST', { today }),
         addStep: (questId: string, title: string) => request<QuestStep>(`/quests?action=addStep&id=${questId}`, 'POST', { title }),
         toggleStep: (stepId: string, today: string) =>
             request<{ step: QuestStep; game: GamePayload }>(`/quests?action=toggleStep&id=${stepId}`, 'POST', { today }),
         deleteStep: (stepId: string) => request<{ game: GamePayload }>(`/quests?action=deleteStep&id=${stepId}`, 'POST', {}),
+    },
+    goals: {
+        list: () => request<Goal[]>('/goals'),
+        create: (data: Partial<Goal>, today: string) => request<GoalResult>('/goals?action=create', 'POST', { ...data, today }),
+        update: (id: string, data: Partial<Goal>, today: string) =>
+            request<GoalResult>(`/goals?action=update&id=${id}`, 'POST', { ...data, today }),
+        delete: (id: string) => request<GoalResult>(`/goals?action=delete&id=${id}`, 'POST', {}),
+        addMetric: (goalId: string, data: GoalMetricInput, today: string) =>
+            request<GoalResult>(`/goals?action=addMetric&id=${goalId}`, 'POST', { ...data, today }),
+        updateMetric: (metricId: string, data: Partial<GoalMetric>, today: string) =>
+            request<GoalResult>(`/goals?action=updateMetric&id=${metricId}`, 'POST', { ...data, today }),
+        deleteMetric: (metricId: string, today: string) =>
+            request<GoalResult>(`/goals?action=deleteMetric&id=${metricId}`, 'POST', { today }),
+        checkin: (metricId: string, value: number, date: string, today: string) =>
+            request<GoalResult>(`/goals?action=checkin&id=${metricId}`, 'POST', { value, date, today }),
+        deleteCheckin: (checkinId: string, today: string) =>
+            request<GoalResult>(`/goals?action=deleteCheckin&id=${checkinId}`, 'POST', { today }),
+        addMilestone: (metricId: string, title: string, today: string) =>
+            request<GoalResult>(`/goals?action=addMilestone&id=${metricId}`, 'POST', { title, today }),
+        toggleMilestone: (milestoneId: string, today: string) =>
+            request<GoalResult>(`/goals?action=toggleMilestone&id=${milestoneId}`, 'POST', { today }),
+        deleteMilestone: (milestoneId: string, today: string) =>
+            request<GoalResult>(`/goals?action=deleteMilestone&id=${milestoneId}`, 'POST', { today }),
     }
 };

@@ -1,198 +1,192 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useHabits } from '../context/HabitContext';
 import HabitCard from './HabitCard';
 import BadHabitCard from './BadHabitCard';
-import { Skull } from 'lucide-react';
-import { Edit2, Check, X } from 'lucide-react';
+import { Check, Edit2, Skull, Trash2, X } from 'lucide-react';
+import { habitTags } from '../game/rules';
+import { cn } from '../utils/cn';
+import type { Habit } from '../types';
 
-const BAD_SECTION = '__bad__';
+const NO_TAG = '__none__';
+const FILTER_KEY = 'habitTagFilter';
 
 const HabitList: React.FC = () => {
-    const { habits, renameCategory, reorderHabits } = useHabits();
-    const [editingCategory, setEditingCategory] = useState<string | null>(null);
-    const [editValue, setEditValue] = useState('');
+    const { habits, allTags, renameTag, removeTag, reorderHabits } = useHabits();
+    const [filter, setFilter] = useState<string | null>(() => localStorage.getItem(FILTER_KEY));
+    const [renaming, setRenaming] = useState(false);
+    const [renameValue, setRenameValue] = useState('');
     const [draggedId, setDraggedId] = useState<string | null>(null);
     const [dragOverId, setDragOverId] = useState<string | null>(null);
 
-    const activeHabits = habits.filter(h => !h.archived && h.kind !== 'bad');
-    const badHabits = habits.filter(h => !h.archived && h.kind === 'bad').sort((a, b) => a.order - b.order);
+    // Forget a filter whose tag no longer exists
+    useEffect(() => {
+        if (filter && filter !== NO_TAG && habits.length > 0 && !allTags.includes(filter)) setFilter(null);
+    }, [filter, allTags, habits.length]);
 
-    // Grouping
-    const groupedHabits = activeHabits.reduce((acc, habit) => {
-        const category = habit.category || 'Other';
-        if (!acc[category]) {
-            acc[category] = [];
-        }
-        acc[category].push(habit);
-        return acc;
-    }, {} as Record<string, typeof activeHabits>);
+    useEffect(() => {
+        if (filter) localStorage.setItem(FILTER_KEY, filter);
+        else localStorage.removeItem(FILTER_KEY);
+        setRenaming(false);
+    }, [filter]);
 
-    // Sort within each category by saved order (stable, so ties keep server order)
-    Object.keys(groupedHabits).forEach(category => {
-        groupedHabits[category].sort((a, b) => a.order - b.order);
-    });
+    const byOrder = (a: Habit, b: Habit) => a.order - b.order;
+    const goodHabits = habits.filter(h => !h.archived && h.kind !== 'bad').sort(byOrder);
+    const badHabits = habits.filter(h => !h.archived && h.kind === 'bad').sort(byOrder);
 
-    const handleDrop = (category: string, targetId: string) => {
-        if (!draggedId || draggedId === targetId) {
-            setDraggedId(null);
-            setDragOverId(null);
-            return;
-        }
+    const matches = (h: Habit) => {
+        if (!filter) return true;
+        const tags = habitTags(h);
+        return filter === NO_TAG ? tags.length === 0 : tags.includes(filter);
+    };
+    const visibleGood = goodHabits.filter(matches);
+    const visibleBad = badHabits.filter(matches);
+    const untaggedCount = [...goodHabits, ...badHabits].filter(h => habitTags(h).length === 0).length;
+    const countFor = (tag: string) => [...goodHabits, ...badHabits].filter(h => habitTags(h).includes(tag)).length;
 
-        const categoryHabits = category === BAD_SECTION ? badHabits : groupedHabits[category];
-        const ids = categoryHabits.map(h => h.id);
-        const fromIndex = ids.indexOf(draggedId);
-        const toIndex = ids.indexOf(targetId);
-        if (fromIndex === -1 || toIndex === -1) {
-            setDraggedId(null);
-            setDragOverId(null);
-            return;
-        }
-
-        const reordered = [...ids];
-        reordered.splice(fromIndex, 1);
-        reordered.splice(toIndex, 0, draggedId);
-
-        reorderHabits(reordered);
+    const endDrag = () => {
         setDraggedId(null);
         setDragOverId(null);
     };
 
-    // Order categories nicely if we can, or just alphabetical
-    const categories = Object.keys(groupedHabits).sort((a, b) => {
-        if (a === 'Other') return 1;
-        if (b === 'Other') return -1;
-        return a.localeCompare(b);
+    // Reorders within the whole list (good or bad), so a filtered view keeps everyone else's position
+    const handleDrop = (list: Habit[], targetId: string) => {
+        if (!draggedId || draggedId === targetId) return endDrag();
+        const ids = list.map(h => h.id);
+        const from = ids.indexOf(draggedId);
+        const to = ids.indexOf(targetId);
+        if (from === -1 || to === -1) return endDrag();
+        ids.splice(from, 1);
+        ids.splice(to, 0, draggedId);
+        reorderHabits(ids);
+        endDrag();
+    };
+
+    const dragProps = (habit: Habit, list: Habit[]) => ({
+        isDragOver: dragOverId === habit.id,
+        onDragStart: (e: React.DragEvent) => {
+            e.dataTransfer.effectAllowed = 'move';
+            setDraggedId(habit.id);
+        },
+        onDragOver: (e: React.DragEvent) => {
+            e.preventDefault();
+            if (draggedId && draggedId !== habit.id) setDragOverId(habit.id);
+        },
+        onDrop: (e: React.DragEvent) => {
+            e.preventDefault();
+            handleDrop(list, habit.id);
+        },
+        onDragEnd: endDrag,
     });
 
-    const startEditing = (category: string) => {
-        setEditingCategory(category);
-        setEditValue(category);
+    const saveRename = () => {
+        const next = renameValue.trim().replace(/^#+/, '');
+        if (filter && filter !== NO_TAG && next && next !== filter) {
+            renameTag(filter, next);
+            setFilter(next);
+        }
+        setRenaming(false);
     };
 
-    const saveCategory = (oldCategory: string) => {
-        if (editValue.trim() && editValue !== oldCategory) {
-            renameCategory(oldCategory, editValue.trim());
-        }
-        setEditingCategory(null);
+    const deleteTag = () => {
+        if (!filter || filter === NO_TAG) return;
+        if (!confirm(`¿Quitar la etiqueta #${filter} de ${countFor(filter)} hábito(s)? Los hábitos no se borran.`)) return;
+        removeTag(filter);
+        setFilter(null);
     };
+
+    const chip = (key: string | null, label: string, count: number) => (
+        <button
+            key={key ?? 'all'}
+            onClick={() => setFilter(key)}
+            className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap",
+                filter === key
+                    ? "bg-slate-900 text-white dark:bg-indigo-600"
+                    : "bg-white dark:bg-zinc-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-zinc-800 hover:border-slate-300"
+            )}
+        >
+            {label}
+            <span className={cn("text-xs font-semibold", filter === key ? "text-white/70" : "text-slate-400")}>{count}</span>
+        </button>
+    );
 
     return (
-        <div className="space-y-8">
-            {categories.map(category => (
-                <div key={category}>
-                    <div className="flex items-center gap-2 mb-4 px-1 group">
-                        {editingCategory === category ? (
-                            <div className="flex items-center gap-2 animate-in fade-in slide-in-from-left-2">
-                                <input
-                                    type="text"
-                                    value={editValue}
-                                    onChange={(e) => setEditValue(e.target.value)}
-                                    className="text-xl font-bold text-slate-900 dark:text-white bg-transparent border-b-2 border-indigo-500 outline-none w-48"
-                                    autoFocus
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter') saveCategory(category);
-                                        if (e.key === 'Escape') setEditingCategory(null);
-                                    }}
-                                />
-                                <button
-                                    onClick={() => saveCategory(category)}
-                                    className="p-1 text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded"
-                                >
-                                    <Check size={18} />
-                                </button>
-                                <button
-                                    onClick={() => setEditingCategory(null)}
-                                    className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded"
-                                >
-                                    <X size={18} />
-                                </button>
-                            </div>
-                        ) : (
-                            <>
-                                <h3 className="text-xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-                                    {category}
-                                    <span className="text-xs font-normal text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                                        {groupedHabits[category].length}
-                                    </span>
-                                </h3>
-
-                                <button
-                                    onClick={() => startEditing(category)}
-                                    className="opacity-0 group-hover:opacity-100 transition-opacity p-1.5 text-slate-400 hover:text-indigo-500 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"
-                                    title="Renombrar categoría"
-                                >
-                                    <Edit2 size={14} />
-                                </button>
-                            </>
-                        )}
+        <div className="space-y-6">
+            {/* Tag filters */}
+            {(allTags.length > 0 || untaggedCount > 0) && (
+                <div className="space-y-3">
+                    <div className="flex flex-wrap gap-2">
+                        {chip(null, 'Todas', goodHabits.length + badHabits.length)}
+                        {allTags.map(tag => chip(tag, `#${tag}`, countFor(tag)))}
+                        {untaggedCount > 0 && allTags.length > 0 && chip(NO_TAG, 'Sin etiqueta', untaggedCount)}
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {groupedHabits[category].map(habit => (
-                            <HabitCard
-                                key={habit.id}
-                                habit={habit}
-                                isDragOver={dragOverId === habit.id}
-                                onDragStart={(e) => {
-                                    e.dataTransfer.effectAllowed = 'move';
-                                    setDraggedId(habit.id);
-                                }}
-                                onDragOver={(e) => {
-                                    e.preventDefault();
-                                    if (draggedId && draggedId !== habit.id) {
-                                        setDragOverId(habit.id);
-                                    }
-                                }}
-                                onDrop={(e) => {
-                                    e.preventDefault();
-                                    handleDrop(category, habit.id);
-                                }}
-                                onDragEnd={() => {
-                                    setDraggedId(null);
-                                    setDragOverId(null);
-                                }}
-                            />
-                        ))}
-                    </div>
+                    {filter && filter !== NO_TAG && (
+                        <div className="flex items-center gap-2 px-1 text-sm">
+                            {renaming ? (
+                                <>
+                                    <span className="text-slate-400">#</span>
+                                    <input
+                                        autoFocus
+                                        value={renameValue}
+                                        onChange={e => setRenameValue(e.target.value)}
+                                        onKeyDown={e => {
+                                            if (e.key === 'Enter') saveRename();
+                                            if (e.key === 'Escape') setRenaming(false);
+                                        }}
+                                        className="font-bold text-slate-900 dark:text-white bg-transparent border-b-2 border-indigo-500 outline-none w-48"
+                                    />
+                                    <button onClick={saveRename} className="p-1 text-green-500 hover:bg-green-50 dark:hover:bg-green-900/20 rounded" title="Guardar">
+                                        <Check size={16} />
+                                    </button>
+                                    <button onClick={() => setRenaming(false)} className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded" title="Cancelar">
+                                        <X size={16} />
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <button
+                                        onClick={() => { setRenameValue(filter); setRenaming(true); }}
+                                        className="flex items-center gap-1 text-slate-400 hover:text-indigo-600"
+                                    >
+                                        <Edit2 size={13} /> Renombrar #{filter}
+                                    </button>
+                                    <span className="text-slate-300">·</span>
+                                    <button onClick={deleteTag} className="flex items-center gap-1 text-slate-400 hover:text-red-500">
+                                        <Trash2 size={13} /> Quitar etiqueta
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    )}
                 </div>
-            ))}
+            )}
 
-            {badHabits.length > 0 && (
+            {visibleGood.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {visibleGood.map(habit => (
+                        <HabitCard key={habit.id} habit={habit} {...dragProps(habit, goodHabits)} />
+                    ))}
+                </div>
+            )}
+
+            {visibleGood.length === 0 && visibleBad.length === 0 && filter && (
+                <p className="text-center text-slate-400 py-10">No hay hábitos con este filtro.</p>
+            )}
+
+            {visibleBad.length > 0 && (
                 <div>
                     <div className="flex items-center gap-2 mb-4 px-1">
                         <h3 className="text-xl font-bold text-rose-600 dark:text-rose-400 flex items-center gap-2">
                             <Skull size={20} /> Malos hábitos
                             <span className="text-xs font-normal text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                                {badHabits.length}
+                                {visibleBad.length}
                             </span>
                         </h3>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {badHabits.map(habit => (
-                            <BadHabitCard
-                                key={habit.id}
-                                habit={habit}
-                                isDragOver={dragOverId === habit.id}
-                                onDragStart={(e) => {
-                                    e.dataTransfer.effectAllowed = 'move';
-                                    setDraggedId(habit.id);
-                                }}
-                                onDragOver={(e) => {
-                                    e.preventDefault();
-                                    if (draggedId && draggedId !== habit.id) {
-                                        setDragOverId(habit.id);
-                                    }
-                                }}
-                                onDrop={(e) => {
-                                    e.preventDefault();
-                                    handleDrop(BAD_SECTION, habit.id);
-                                }}
-                                onDragEnd={() => {
-                                    setDraggedId(null);
-                                    setDragOverId(null);
-                                }}
-                            />
+                        {visibleBad.map(habit => (
+                            <BadHabitCard key={habit.id} habit={habit} {...dragProps(habit, badHabits)} />
                         ))}
                     </div>
                 </div>

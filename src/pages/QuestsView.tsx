@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { differenceInCalendarDays } from 'date-fns';
-import { Check, ChevronDown, Pencil, Plus, RotateCcw, Scroll, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Pencil, Plus, RotateCcw, Scroll, SlidersHorizontal, Target, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import {
     ATTRIBUTES, ATTRIBUTE_KEYS, QUEST_PRESETS, computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty,
 } from '../game/rules';
-import type { Attribute, Quest, QuestSize } from '../types/game';
+import type { Attribute, Goal, Quest, QuestSize } from '../types/game';
 import { parseLocalDate } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
 import DeltaChips from '../components/game/DeltaChips';
@@ -15,11 +16,12 @@ import DeltaChips from '../components/game/DeltaChips';
 
 interface QuestFormProps {
     initial?: Quest;
+    goals: Goal[];
     onSubmit: (data: Partial<Quest>) => Promise<void>;
     onCancel: () => void;
 }
 
-const QuestForm: React.FC<QuestFormProps> = ({ initial, onSubmit, onCancel }) => {
+const QuestForm: React.FC<QuestFormProps> = ({ initial, goals, onSubmit, onCancel }) => {
     const { player } = useGame();
     const [title, setTitle] = useState(initial?.title ?? '');
     const [notes, setNotes] = useState(initial?.notes ?? '');
@@ -30,6 +32,7 @@ const QuestForm: React.FC<QuestFormProps> = ({ initial, onSubmit, onCancel }) =>
     const [customize, setCustomize] = useState(initial?.customXp != null || initial?.customGold != null);
     const [customXp, setCustomXp] = useState(initial?.customXp?.toString() ?? '');
     const [customGold, setCustomGold] = useState(initial?.customGold?.toString() ?? '');
+    const [goalId, setGoalId] = useState(initial?.goalId ?? '');
     const [saving, setSaving] = useState(false);
 
     const parseCustom = (v: string) => {
@@ -50,7 +53,7 @@ const QuestForm: React.FC<QuestFormProps> = ({ initial, onSubmit, onCancel }) =>
             await onSubmit({
                 title: title.trim(), notes: notes.trim() || null, size, attribute,
                 deadline: deadline || null, penalizeOverdue: !!deadline && penalizeOverdue,
-                customXp: draft.customXp, customGold: draft.customGold,
+                customXp: draft.customXp, customGold: draft.customGold, goalId: goalId || null,
             });
         } finally {
             setSaving(false);
@@ -134,6 +137,21 @@ const QuestForm: React.FC<QuestFormProps> = ({ initial, onSubmit, onCancel }) =>
                 )}
             </div>
 
+            {goals.length > 0 && (
+                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">
+                    Objetivo anual (opcional)
+                    <select
+                        value={goalId}
+                        onChange={e => setGoalId(e.target.value)}
+                        className="mt-2 w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent font-normal"
+                    >
+                        <option value="">Sin objetivo</option>
+                        {goals.map(g => <option key={g.id} value={g.id}>{g.year} · {g.title}</option>)}
+                    </select>
+                    {goalId && <span className="block mt-1 text-xs font-normal text-slate-400">Al completarla suma avance a ese objetivo.</span>}
+                </label>
+            )}
+
             <textarea
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
@@ -206,12 +224,13 @@ const DeadlineBadge: React.FC<{ deadline: string }> = ({ deadline }) => {
 
 interface QuestCardProps {
     quest: Quest;
+    goal?: Goal;
     onChange: (q: Quest) => void;
     onRemove: (id: string) => void;
     onEdit: (q: Quest) => void;
 }
 
-const QuestCard: React.FC<QuestCardProps> = ({ quest, onChange, onRemove, onEdit }) => {
+const QuestCard: React.FC<QuestCardProps> = ({ quest, goal, onChange, onRemove, onEdit }) => {
     const { player, applyGame, notify } = useGame();
     const [newStep, setNewStep] = useState('');
     const [busy, setBusy] = useState(false);
@@ -233,7 +252,7 @@ const QuestCard: React.FC<QuestCardProps> = ({ quest, onChange, onRemove, onEdit
     });
 
     const reopen = () => run(async () => {
-        const { quest: q, game } = await api.quests.reopen(quest.id);
+        const { quest: q, game } = await api.quests.reopen(quest.id, todayStr());
         applyGame(game);
         onChange(q);
     });
@@ -242,7 +261,7 @@ const QuestCard: React.FC<QuestCardProps> = ({ quest, onChange, onRemove, onEdit
         const warning = done ? 'La recompensa ya ganada se conserva.' : 'Se revierte el XP de los pasos completados.';
         if (!confirm(`¿Eliminar la misión "${quest.title}"? ${warning}`)) return;
         run(async () => {
-            const { game } = await api.quests.delete(quest.id);
+            const { game } = await api.quests.delete(quest.id, todayStr());
             applyGame(game);
             onRemove(quest.id);
         });
@@ -285,6 +304,11 @@ const QuestCard: React.FC<QuestCardProps> = ({ quest, onChange, onRemove, onEdit
                         </span>
                         <span className="text-xs" title={attr.label}>{attr.icon}</span>
                         {quest.deadline && !done && <DeadlineBadge deadline={quest.deadline} />}
+                        {goal && (
+                            <Link to="/objetivos" className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300 hover:underline">
+                                <Target size={11} /> {goal.title}
+                            </Link>
+                        )}
                         {quest.penalizeOverdue && !done && (
                             <span className="text-[11px] text-red-500" title="Si vence perdés oro">
                                 −{computeQuestOverduePenalty(quest, mode)} 🪙 si vence
@@ -377,27 +401,33 @@ const QuestsView: React.FC = () => {
     const [showForm, setShowForm] = useState(false);
     const [editing, setEditing] = useState<Quest | null>(null);
     const [showDone, setShowDone] = useState(false);
-    const { notify } = useGame();
+    const [goals, setGoals] = useState<Goal[]>([]);
+    const { notify, applyGame } = useGame();
 
     useEffect(() => {
         api.quests.list()
             .then(setQuests)
             .catch(() => notify('No se pudieron cargar las misiones'))
             .finally(() => setLoading(false));
+        api.goals.list().then(setGoals).catch(() => { /* goals are optional here */ });
     }, [notify]);
+
+    const goalById = (id: string | null) => (id ? goals.find(g => g.id === id) : undefined);
 
     const replace = (q: Quest) => setQuests(prev => prev.map(x => x.id === q.id ? q : x));
     const remove = (id: string) => setQuests(prev => prev.filter(x => x.id !== id));
 
     const create = async (data: Partial<Quest>) => {
-        const q = await api.quests.create(data);
+        const { game, ...q } = await api.quests.create(data, todayStr());
+        if (game) applyGame(game);
         setQuests(prev => [q, ...prev]);
         setShowForm(false);
     };
 
     const update = async (data: Partial<Quest>) => {
         if (!editing) return;
-        const q = await api.quests.update(editing.id, data);
+        const { game, ...q } = await api.quests.update(editing.id, data, todayStr());
+        if (game) applyGame(game);
         replace(q);
         setEditing(null);
     };
@@ -429,8 +459,8 @@ const QuestsView: React.FC = () => {
                 )}
             </div>
 
-            {showForm && <QuestForm onSubmit={create} onCancel={() => setShowForm(false)} />}
-            {editing && <QuestForm initial={editing} onSubmit={update} onCancel={() => setEditing(null)} />}
+            {showForm && <QuestForm goals={goals} onSubmit={create} onCancel={() => setShowForm(false)} />}
+            {editing && <QuestForm goals={goals} initial={editing} onSubmit={update} onCancel={() => setEditing(null)} />}
 
             {loading ? (
                 <div className="grid md:grid-cols-2 gap-4">
@@ -449,7 +479,7 @@ const QuestsView: React.FC = () => {
             ) : (
                 <div className="grid md:grid-cols-2 gap-4">
                     {open.map(q => (
-                        <QuestCard key={q.id} quest={q} onChange={replace} onRemove={remove} onEdit={(x) => { setShowForm(false); setEditing(x); }} />
+                        <QuestCard key={q.id} quest={q} goal={goalById(q.goalId)} onChange={replace} onRemove={remove} onEdit={(x) => { setShowForm(false); setEditing(x); }} />
                     ))}
                 </div>
             )}
@@ -466,7 +496,7 @@ const QuestsView: React.FC = () => {
                     {showDone && (
                         <div className="grid md:grid-cols-2 gap-4 mt-4">
                             {done.map(q => (
-                                <QuestCard key={q.id} quest={q} onChange={replace} onRemove={remove} onEdit={setEditing} />
+                                <QuestCard key={q.id} quest={q} goal={goalById(q.goalId)} onChange={replace} onRemove={remove} onEdit={setEditing} />
                             ))}
                         </div>
                     )}

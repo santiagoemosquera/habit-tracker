@@ -5,8 +5,9 @@ import { X, Check, Swords, Skull, SlidersHorizontal } from 'lucide-react';
 import { cn } from '../utils/cn';
 import type { Attribute, HabitKind } from '../types/game';
 import {
-    ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, attributeForCategory, parseActiveDays, resolveHabitValues,
+    ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, attributeForTags, habitTags, parseActiveDays, resolveHabitValues,
 } from '../game/rules';
+import { TagInput } from './TagChips';
 
 import { Habit } from '../types';
 
@@ -17,7 +18,7 @@ interface AddHabitModalProps {
 }
 
 const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, initialKind }) => {
-    const { addHabit, updateHabit } = useHabits();
+    const { addHabit, updateHabit, allTags } = useHabits();
 
     const [name, setName] = useState(initialHabit?.name || '');
     const [frequency, setFrequency] = useState<Frequency>(initialHabit?.frequency || 'daily');
@@ -28,7 +29,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
     const [targetValue, setTargetValue] = useState<number>(initialHabit?.targetValue || 1);
     const [unit, setUnit] = useState(initialHabit?.unit || '');
     const [minValue, setMinValue] = useState(initialHabit?.minValue?.toString() ?? '');
-    const [category, setCategory] = useState(initialHabit?.category || '');
+    const [tags, setTags] = useState<string[]>(initialHabit ? habitTags(initialHabit) : []);
 
     // Game settings
     const [kind, setKind] = useState<HabitKind>(initialHabit?.kind || initialKind || 'good');
@@ -70,7 +71,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
     };
 
     const preview = resolveHabitValues({
-        id: '', name, category, kind, difficulty, attribute, frequency, metricType, targetValue, goal,
+        id: '', name, tags, kind, difficulty, attribute, frequency, metricType, targetValue, goal,
         customXp: isBad ? null : parseCustom(customXp), customGold: parseCustom(customGold), customHp: parseCustom(customHp),
     });
     const presetValues = presets[difficulty];
@@ -78,7 +79,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
         const n = parseInt(minValue);
         return isNaN(n) || n <= 0 || n >= targetValue ? null : n;
     })();
-    const autoAttribute = ATTRIBUTES[attributeForCategory(category)];
+    const autoAttribute = ATTRIBUTES[attributeForTags(tags)];
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -100,7 +101,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
             customHp: parseCustom(customHp),
             activeDays: !isBad && frequency === 'daily' ? activeDaysStr : null,
             minValue: !isBad && metricType === 'numeric' && parsedMin !== null ? parsedMin : null,
-            category: category.trim() || undefined,
+            tags,
             // Keep original start date if editing, else new
             startDate: initialHabit?.startDate || new Date().toISOString()
         };
@@ -165,23 +166,10 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         />
                     </div>
 
-                    {/* Category */}
+                    {/* Tags */}
                     <div>
-                        <label className="block text-sm font-bold text-slate-700 mb-2">Area / Category</label>
-                        <input
-                            type="text"
-                            value={category}
-                            onChange={e => setCategory(e.target.value)}
-                            placeholder="e.g. Health, Mind, Work..."
-                            className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all"
-                            list="category-suggestions"
-                        />
-                        <datalist id="category-suggestions">
-                            <option value="Health" />
-                            <option value="Mind" />
-                            <option value="Work" />
-                            <option value="Spirit" />
-                        </datalist>
+                        <label className="block text-sm font-bold text-slate-700 mb-2">Etiquetas</label>
+                        <TagInput value={tags} onChange={setTags} suggestions={allTags} />
                     </div>
 
                     {!isBad && (<>

@@ -131,6 +131,7 @@ export interface GameHabit {
     id: string;
     name: string;
     category?: string | null;
+    tags?: string[] | null;
     kind?: string | null;
     difficulty?: string | null;
     attribute?: string | null;
@@ -153,9 +154,32 @@ export function attributeForCategory(category?: string | null): Attribute {
     return 'discipline';
 }
 
-export function attributeForHabit(habit: Pick<GameHabit, 'attribute' | 'category'>): Attribute {
+export function attributeForHabit(habit: Pick<GameHabit, 'attribute' | 'category' | 'tags'>): Attribute {
     if (habit.attribute && habit.attribute in ATTRIBUTES) return habit.attribute as Attribute;
-    return attributeForCategory(habit.category);
+    return attributeForTags(habitTags(habit));
+}
+
+// --- Tags ---
+
+/** Cleans user-typed tags: trims, drops a leading "#", collapses spaces and removes duplicates (case-insensitive). */
+export function normalizeTags(input: readonly string[] | null | undefined): string[] {
+    const out: string[] = [];
+    for (const raw of input ?? []) {
+        const tag = raw.replace(/^#+/, '').replace(/\s+/g, ' ').trim();
+        if (tag && !out.some(t => t.toLowerCase() === tag.toLowerCase())) out.push(tag);
+    }
+    return out;
+}
+
+/** A habit's tags; habits saved before tags existed fall back to their category. */
+export function habitTags(habit: Pick<GameHabit, 'category' | 'tags'>): string[] {
+    if (habit.tags && habit.tags.length > 0) return habit.tags;
+    const c = habit.category?.trim();
+    return c && c !== 'General' && c !== 'Other' ? [c] : [];
+}
+
+export function attributeForTags(tags: readonly string[]): Attribute {
+    return attributeForCategory(tags.join(' '));
 }
 
 export const isBadHabit = (habit: Pick<GameHabit, 'kind'>) => habit.kind === 'bad';
@@ -326,3 +350,34 @@ export const computeQuestStepXp = (mode: DifficultyMode) => Math.round(QUEST_STE
 
 export const computeQuestOverduePenalty = (quest: GameQuest, mode: DifficultyMode) =>
     Math.round(resolveQuestValues(quest).gold * QUEST_OVERDUE_PCT * MODES[mode].penalty);
+
+// --- Yearly goals ---
+
+/** Rewards for crossing each share of a yearly goal. Falling back below a threshold takes it back. */
+export const GOAL_MILESTONES = [
+    { pct: 25, xp: 100, gold: 50 },
+    { pct: 50, xp: 150, gold: 75 },
+    { pct: 75, xp: 200, gold: 100 },
+    { pct: 100, xp: 500, gold: 250 },
+] as const;
+
+export function goalMilestoneReward(m: { xp: number; gold: number }, mode: DifficultyMode) {
+    const r = MODES[mode].reward;
+    return { xp: Math.round(m.xp * r), gold: Math.round(m.gold * r) };
+}
+
+/** 0..1 progress from start to target; works for decreasing targets too (e.g. weight 85 → 78). */
+export function metricProgress(start: number, target: number | null | undefined, current: number) {
+    if (target == null || !isFinite(target)) return 0;
+    if (target === start) return current === target ? 1 : 0;
+    return Math.max(0, Math.min(1, (current - start) / (target - start)));
+}
+
+export const average = (parts: number[]) => (parts.length === 0 ? 0 : parts.reduce((a, b) => a + b, 0) / parts.length);
+
+/** Share of the year already elapsed on a date (for "en ritmo / atrasado"). */
+export function yearElapsed(year: number, today: Date) {
+    const start = new Date(year, 0, 1).getTime();
+    const end = new Date(year + 1, 0, 1).getTime();
+    return Math.max(0, Math.min(1, (today.getTime() - start) / (end - start)));
+}

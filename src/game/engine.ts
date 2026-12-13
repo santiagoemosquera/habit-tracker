@@ -1,14 +1,15 @@
 // Server-side game engine. Every XP / gold change is a row in game_events;
 // HP, combo and shields live in the single `player` row.
 import { db } from '../db/index.js';
-import { gameEvents, player, habits, habitLogs, quests, questSteps, rewards } from '../db/schema.js';
+import { gameEvents, player, habits, habitLogs, quests, questSteps, rewards, goals } from '../db/schema.js';
+import { goalIdsForHabit, loadGoals } from './goals.js';
 import { and, eq, sql, desc, gte, lte, inArray, isNotNull } from 'drizzle-orm';
 import { addDays, format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subDays } from 'date-fns';
 import {
     ATTRIBUTE_KEYS, MODES, PERFECT_DAY, CLEAN_DAY_XP, MAX_JUDGED_DAYS, COMBO_THRESHOLD, SHOP_ITEMS,
     levelFromXp, titleForLevel, maxHp, comboMultiplier, xpToNext, attributeForHabit, isBadHabit, isLogCompleted, isLogSatisfied, logTier, isActiveOn,
     computeHabitReward, computeHabitGoalBonus, computeBadHabitPenalty, computeMissedDailyDamage,
-    computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty,
+    computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty, GOAL_MILESTONES, goalMilestoneReward,
 } from './rules.js';
 import type { ShopItem } from './rules.js';
 import type { Attribute, DifficultyMode, GameDelta, GamePayload, JudgmentDay, PlayerState } from '../types/game';
@@ -284,6 +285,41 @@ class Game {
         });
         await this.applyHp(-pen.hp * diff, date);
     }
+
+    // --- Yearly goals ---
+
+    /** Grants (or takes back) the 25/50/75/100% rewards of each goal to match its current progress. */
+    async syncGoals(goalIds: string[], date: string) {
+        const ids = [...new Set(goalIds.filter(Boolean))];
+        if (ids.length === 0) return;
+        const [views, events] = await Promise.all([
+            loadGoals(ids),
+            db.select().from(gameEvents).where(and(eq(gameEvents.type, 'goal'), inArray(gameEvents.sourceId, ids))),
+        ]);
+        for (const goal of views) {
+            const pct = Math.round(goal.progress * 1000) / 10;
+            const attribute = goal.attribute ?? 'discipline';
+            for (const m of GOAL_MILESTONES) {
+                const ev = events.find(e => e.sourceId === goal.id && (e.meta as { threshold?: number } | null)?.threshold === m.pct);
+                const reached = pct >= m.pct;
+                if (reached && !ev) {
+                    const r = goalMilestoneReward(m, this.mode);
+                    const inserted = await this.insert({
+                        type: 'goal', sourceId: goal.id, date, ...r, attribute,
+                        label: `${goal.title} · ${m.pct}%`, meta: { threshold: m.pct, year: goal.year },
+                    });
+                    if (inserted) {
+                        this.deltas.push({
+                            label: m.pct === 100 ? `🏆 ¡Objetivo cumplido! ${goal.title}` : `🎯 ${goal.title}: ${m.pct}% alcanzado`,
+                            ...r, hp: 0, attribute, tone: 'reward',
+                        });
+                    }
+                } else if (!reached && ev) {
+                    await this.revoke(eq(gameEvents.id, ev.id), `${goal.title} bajó del ${m.pct}%`);
+                }
+            }
+        }
+    }
 }
 
 // --- Public actions ---
@@ -301,6 +337,7 @@ export async function onHabitLogChanged(habitId: string, date: string, prev: num
         await Promise.all([
             g.syncHabitReward(habit, date, prev, next),
             habit.frequency === 'daily' ? g.syncPerfectDay(date) : g.syncHabitGoal(habit, date),
+            goalIdsForHabit(habit.id, Number(date.slice(0, 4))).then(ids => g.syncGoals(ids, date)),
         ]);
     }
     return g.finish();
@@ -379,14 +416,16 @@ export async function completeQuest(id: string, today: string) {
                 xp: r.xp, gold: r.gold, hp: 0, attribute, tone: 'reward',
             });
         }
+        if (quest.goalId) await g.syncGoals([quest.goalId], today);
     }
     return g.finish();
 }
 
-export async function reopenQuest(id: string) {
+export async function reopenQuest(id: string, today: string) {
     const g = await Game.load();
-    await db.update(quests).set({ status: 'open', completedAt: null }).where(eq(quests.id, id));
+    const [quest] = await db.update(quests).set({ status: 'open', completedAt: null }).where(eq(quests.id, id)).returning();
     await g.revoke(and(eq(gameEvents.type, 'quest'), eq(gameEvents.sourceId, id)));
+    if (quest?.goalId) await g.syncGoals([quest.goalId], today);
     return g.finish();
 }
 
@@ -417,7 +456,7 @@ export async function deleteQuestStep(stepId: string) {
 }
 
 /** Deleting an open quest reverts the XP of its steps; a completed quest keeps its rewards. */
-export async function deleteQuest(id: string) {
+export async function deleteQuest(id: string, today: string) {
     const [quest] = await db.select().from(quests).where(eq(quests.id, id));
     const g = await Game.load();
     if (quest && quest.status !== 'done') {
@@ -427,6 +466,25 @@ export async function deleteQuest(id: string) {
         }
     }
     await db.delete(quests).where(eq(quests.id, id));
+    if (quest?.goalId) await g.syncGoals([quest.goalId], today);
+    return g.finish();
+}
+
+/** Re-checks goal rewards after something outside the engine changed their progress. */
+export async function syncGoalRewards(goalIds: (string | null | undefined)[], today: string) {
+    const g = await Game.load();
+    await g.syncGoals(goalIds.filter((id): id is string => !!id), today);
+    return g.finish();
+}
+
+/** Deleting a goal takes back its rewards unless it was completed. */
+export async function deleteGoal(id: string) {
+    const [view] = await loadGoals([id]);
+    const g = await Game.load();
+    if (view && view.progress < 1) {
+        await g.revoke(and(eq(gameEvents.type, 'goal'), eq(gameEvents.sourceId, id)), `Objetivo eliminado: ${view.title}`);
+    }
+    await db.delete(goals).where(eq(goals.id, id));
     return g.finish();
 }
 

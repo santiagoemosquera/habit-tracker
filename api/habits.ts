@@ -1,6 +1,7 @@
 import { db } from '../src/db/index.js';
 import { habits } from '../src/db/schema.js';
-import { eq, asc } from 'drizzle-orm';
+import { asc, sql } from 'drizzle-orm';
+import { normalizeTags } from '../src/game/rules.js';
 
 export default async function handler(req: any, res: any) {
     try {
@@ -10,10 +11,15 @@ export default async function handler(req: any, res: any) {
         }
 
         if (req.method === 'POST') {
-            const { name, category, frequency, goal, metricType, targetValue, unit, kind, difficulty, attribute, customXp, customGold, customHp, activeDays, minValue } = req.body;
+            const { name, tags, frequency, goal, metricType, targetValue, unit, kind, difficulty, attribute, customXp, customGold, customHp, activeDays, minValue } = req.body;
+            const cleanTags = normalizeTags(tags);
+            // New habits go to the end of the list
+            const [{ maxOrder }] = await db.select({ maxOrder: sql<number>`coalesce(max(${habits.order}), -1)`.mapWith(Number) }).from(habits);
             const newHabit = await db.insert(habits).values({
                 name,
-                category: category || 'General',
+                tags: cleanTags,
+                order: maxOrder + 1,
+                category: cleanTags[0] ?? 'General',
                 frequency,
                 goal,
                 metricType: metricType || 'boolean',

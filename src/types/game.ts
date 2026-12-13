@@ -115,8 +115,71 @@ export interface Quest {
     customXp: number | null;
     customGold: number | null;
     penalizeOverdue: boolean;
+    goalId: string | null;
     status: 'open' | 'done';
     completedAt: string | null;
     createdAt: string;
     steps: QuestStep[];
 }
+
+// --- Yearly goals ---
+
+export type GoalMetricKind = 'habit' | 'manual' | 'checklist';
+export type HabitMetricMode = 'sum' | 'days';
+
+export interface GoalCheckin {
+    id: string;
+    metricId: string;
+    date: string;
+    value: number;
+    note: string | null;
+}
+
+export interface GoalMilestone {
+    id: string;
+    metricId: string;
+    title: string;
+    done: boolean;
+    doneAt: string | null;
+    order: number;
+}
+
+export interface GoalMetric {
+    id: string;
+    goalId: string;
+    kind: GoalMetricKind;
+    label: string;
+    habitId: string | null;
+    habitMode: HabitMetricMode | null;
+    startValue: number;
+    targetValue: number | null;
+    unit: string | null;
+    order: number;
+    // Computed by the server
+    current: number;
+    progress: number; // 0..1
+    checkins: GoalCheckin[];
+    milestones: GoalMilestone[];
+}
+
+export interface GoalQuest {
+    id: string;
+    title: string;
+    status: 'open' | 'done';
+}
+
+export interface Goal {
+    id: string;
+    title: string;
+    description: string | null;
+    year: number;
+    attribute: Attribute | null;
+    order: number;
+    createdAt: string;
+    metrics: GoalMetric[];
+    quests: GoalQuest[];
+    progress: number; // 0..1, average of metrics (+ linked quests)
+}
+
+/** Payload to create a metric: checklist metrics can bring their first milestones as plain titles. */
+export type GoalMetricInput = Omit<Partial<GoalMetric>, 'milestones' | 'checkins'> & { milestones?: string[] };

@@ -1,9 +1,9 @@
 import { db } from '../src/db/index.js';
 import { quests, questSteps } from '../src/db/schema.js';
 import { eq, asc, desc } from 'drizzle-orm';
-import { GameError, completeQuest, deleteQuest, deleteQuestStep, reopenQuest, toggleQuestStep } from '../src/game/engine.js';
+import { GameError, completeQuest, deleteQuest, deleteQuestStep, reopenQuest, syncGoalRewards, toggleQuestStep } from '../src/game/engine.js';
 
-const QUEST_FIELDS = ['title', 'notes', 'size', 'attribute', 'deadline', 'customXp', 'customGold', 'penalizeOverdue'] as const;
+const QUEST_FIELDS = ['title', 'notes', 'size', 'attribute', 'deadline', 'customXp', 'customGold', 'penalizeOverdue', 'goalId'] as const;
 
 const pickQuestFields = (body: any) => {
     const out: Record<string, any> = {};
@@ -40,14 +40,20 @@ export default async function handler(req: any, res: any) {
                 const fields = pickQuestFields(req.body);
                 if (!fields.title) return res.status(400).json({ message: 'Missing title' });
                 const [created] = await db.insert(quests).values(fields as any).returning();
-                return res.status(201).json({ ...created, steps: [] });
+                // A new open quest on a goal lowers its progress
+                const game = created.goalId ? await syncGoalRewards([created.goalId], req.body.today) : undefined;
+                return res.status(201).json({ ...created, steps: [], game });
             }
             case 'update': {
+                const [before] = await db.select({ goalId: quests.goalId }).from(quests).where(eq(quests.id, id));
                 await db.update(quests).set(pickQuestFields(req.body)).where(eq(quests.id, id));
-                return res.status(200).json(await withSteps(id));
+                const quest = await withSteps(id);
+                const game = before?.goalId !== quest?.goalId
+                    ? await syncGoalRewards([before?.goalId, quest?.goalId], req.body.today) : undefined;
+                return res.status(200).json({ ...quest, game });
             }
             case 'delete': {
-                const game = await deleteQuest(id);
+                const game = await deleteQuest(id, req.body.today);
                 return res.status(200).json({ game });
             }
             case 'complete': {
@@ -55,7 +61,7 @@ export default async function handler(req: any, res: any) {
                 return res.status(200).json({ quest: await withSteps(id), game });
             }
             case 'reopen': {
-                const game = await reopenQuest(id);
+                const game = await reopenQuest(id, req.body.today);
                 return res.status(200).json({ quest: await withSteps(id), game });
             }
             case 'addStep': {

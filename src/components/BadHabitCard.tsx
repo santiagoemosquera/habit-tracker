@@ -6,7 +6,8 @@ import { CalendarDays, GripVertical, Settings, Trash2, Undo2, Skull, ShieldCheck
 import { Habit } from '../types';
 import { useHabits } from '../context/HabitContext';
 import { useGame } from '../context/GameContext';
-import { BAD_PRESETS, computeBadHabitPenalty } from '../game/rules';
+import { BAD_PRESETS, computeBadHabitPenalty, habitTags } from '../game/rules';
+import { TagChips } from './TagChips';
 import type { BadSeverity } from '../types/game';
 import { cn } from '../utils/cn';
 import { parseLocalDate } from '../utils/dateHelpers';
@@ -101,6 +102,7 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-500/10 px-2 py-0.5 rounded-full">{severity.label}</span>
                             <DeltaChips gold={-penalty.gold} hp={-penalty.hp} suffix="por recaída" />
+                                <TagChips tags={habitTags(habit)} />
                         </div>
                     </div>
 

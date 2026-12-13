@@ -10,7 +10,8 @@ import MonthCalendar from './CalendarView';
 import AddHabitModal from './AddHabitModal';
 import DeltaChips from './game/DeltaChips';
 import { useGame } from '../context/GameContext';
-import { describeActiveDays, expectedHabitReward, isActiveOn, logTier, minimumOf } from '../game/rules';
+import { describeActiveDays, expectedHabitReward, habitTags, isActiveOn, logTier, minimumOf } from '../game/rules';
+import { TagChips } from './TagChips';
 
 interface HabitCardProps {
     habit: Habit;
@@ -191,6 +192,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                                     gold={shownReward.gold}
                                     className={cn(isCompletedForDate && extraPct === 0 && "opacity-50")}
                                 />
+                                <TagChips tags={habitTags(habit)} />
                             </div>
                         )}
                     </div>

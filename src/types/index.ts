@@ -18,7 +18,8 @@ export interface Habit {
     archived: boolean;
     color?: string;
     icon?: string;
-    category?: string; // e.g. "Health", "Mind", "Work"
+    category?: string; // legacy: mirrors the first tag
+    tags?: string[];
     kind?: HabitKind; // 'good' (default) or 'bad'
     difficulty?: string; // good: trivial|easy|medium|hard, bad: light|medium|severe
     attribute?: Attribute | null; // null = inferred from category
