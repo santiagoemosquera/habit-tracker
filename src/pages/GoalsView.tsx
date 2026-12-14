@@ -9,11 +9,10 @@ import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } f
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import { useHabits } from '../context/HabitContext';
-import { ATTRIBUTES, ATTRIBUTE_KEYS, GOAL_MILESTONES, toAttribute, average, goalMilestoneReward, yearElapsed } from '../game/rules';
+import { ATTRIBUTES, ATTRIBUTE_KEYS, toAttribute, average, yearElapsed } from '../game/rules';
 import type { Attribute, Goal, GoalMetric, GoalMetricInput, GoalMetricKind, HabitMetricMode } from '../types/game';
 import { parseLocalDate } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
-import DeltaChips from '../components/game/DeltaChips';
 
 const fmtNum = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 1 });
 const pctText = (p: number) => `${Math.floor(p * 100)}%`;
@@ -27,73 +26,75 @@ const defaultYear = () => {
 
 type GoalResult = { goal: Goal | null; game: Parameters<ReturnType<typeof useGame>['applyGame']>[0] };
 
-// --- Progress bar with the 25/50/75/100% reward marks ---
+// --- Progress ---
 
-const GoalProgress: React.FC<{ progress: number; big?: boolean }> = ({ progress, big }) => (
-    <div className="relative">
-        <div className={cn("w-full bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden", big ? "h-3" : "h-2")}>
-            <div
-                className={cn("h-full rounded-full transition-all duration-700",
-                    progress >= 1 ? "bg-gradient-to-r from-amber-400 to-orange-500" : "bg-gradient-to-r from-violet-500 to-indigo-500")}
-                style={{ width: `${Math.min(100, progress * 100)}%` }}
-            />
-        </div>
-        {big && GOAL_MILESTONES.slice(0, 3).map(m => (
-            <span key={m.pct} className="absolute top-0 h-3 w-0.5 bg-white/80 dark:bg-zinc-900/80" style={{ left: `${m.pct}%` }} />
-        ))}
+const GoalProgress: React.FC<{ progress: number; className?: string }> = ({ progress, className }) => (
+    <div className={cn("h-1.5 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden", className)}>
+        <div
+            className={cn("h-full rounded-full transition-all duration-700",
+                progress >= 1 ? "bg-emerald-500" : "bg-indigo-500")}
+            style={{ width: `${Math.min(100, progress * 100)}%` }}
+        />
     </div>
 );
 
-const MilestoneRewards: React.FC<{ progress: number }> = ({ progress }) => {
-    const { player } = useGame();
-    const mode = player?.mode ?? 'normal';
+/** Circular progress with the percentage inside. */
+const ProgressRing: React.FC<{ progress: number; size?: number }> = ({ progress, size = 56 }) => {
+    const stroke = 5;
+    const r = (size - stroke) / 2;
+    const c = 2 * Math.PI * r;
+    const done = progress >= 1;
     return (
-        <div className="grid grid-cols-4 gap-1.5 mt-2">
-            {GOAL_MILESTONES.map(m => {
-                const reached = progress * 100 >= m.pct;
-                const r = goalMilestoneReward(m, mode);
-                return (
-                    <div
-                        key={m.pct}
-                        title={`Al ${m.pct}%: +${r.xp} XP +${r.gold} oro`}
-                        className={cn("rounded-lg px-2 py-1 text-center text-[11px] font-bold border",
-                            reached ? "border-amber-300 bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:border-amber-500/30 dark:text-amber-300"
-                                : "border-slate-200 dark:border-zinc-800 text-slate-400")}
-                    >
-                        {reached ? '✓ ' : ''}{m.pct === 100 ? '🏆 100%' : `${m.pct}%`}
-                        <span className="block font-medium opacity-80">+{r.xp} XP · +{r.gold} 🪙</span>
-                    </div>
-                );
-            })}
+        <div className="relative flex-shrink-0" style={{ width: size, height: size }}>
+            <svg width={size} height={size} className="-rotate-90">
+                <circle cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} fill="none" className="stroke-slate-100 dark:stroke-zinc-800" />
+                <circle
+                    cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} fill="none" strokeLinecap="round"
+                    strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(1, progress))}
+                    className={cn("transition-all duration-700", done ? "stroke-emerald-500" : "stroke-indigo-500")}
+                />
+            </svg>
+            <span className={cn("absolute inset-0 flex items-center justify-center text-sm font-black",
+                done ? "text-emerald-600" : "text-slate-800 dark:text-slate-100")}>
+                {done ? <Trophy size={18} /> : pctText(progress)}
+            </span>
         </div>
     );
 };
 
+/** On-track hint, only while the goal's year is running. */
 const PaceBadge: React.FC<{ goal: Goal }> = ({ goal }) => {
     const now = new Date();
-    if (goal.year > now.getFullYear()) {
-        return <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 dark:bg-zinc-800">Arranca el 1/1</span>;
-    }
-    if (goal.progress >= 1) {
-        return <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">🏆 Cumplido</span>;
-    }
-    if (goal.year < now.getFullYear()) {
-        return <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 dark:bg-zinc-800">Año cerrado</span>;
-    }
+    if (goal.year !== now.getFullYear() || goal.progress >= 1) return null;
     const expected = yearElapsed(goal.year, now);
     const gap = goal.progress - expected;
     const ok = gap >= -0.05;
     return (
         <span
             title={`Pasó el ${pctText(expected)} del año`}
-            className={cn("text-[11px] font-bold px-2 py-0.5 rounded-full",
-                ok ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : "bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300")}
+            className={cn("text-xs font-semibold", ok ? "text-emerald-600 dark:text-emerald-400" : "text-orange-600 dark:text-orange-400")}
         >
-            {ok ? (gap > 0.05 ? 'Adelantado' : 'En ritmo') : `Atrasado ${Math.round(-gap * 100)} pts`}
+            {ok ? (gap > 0.05 ? '● Adelantado' : '● En ritmo') : `● Atrasado ${Math.round(-gap * 100)} pts`}
         </span>
     );
 };
+
+/** What it takes from now on to reach a numeric target by the end of the year. */
+function neededPace(metric: GoalMetric, year: number) {
+    if (metric.kind !== 'habit' || metric.targetValue == null) return null;
+    const remaining = metric.targetValue - metric.current;
+    if (remaining <= 0) return null;
+    const now = new Date();
+    const start = now.getFullYear() < year ? new Date(year, 0, 1) : now;
+    const daysLeft = Math.max(1, Math.ceil((new Date(year + 1, 0, 1).getTime() - start.getTime()) / 86400000));
+    if (now.getFullYear() > year) return null;
+    if (metric.habitMode === 'days') {
+        const perWeek = Math.min(7, (remaining / daysLeft) * 7);
+        return `≈ ${fmtNum(perWeek)} días por semana`;
+    }
+    const perDay = remaining / daysLeft;
+    return `≈ ${fmtNum(perDay)} ${metric.unit ?? ''} por día`;
+}
 
 // --- Goal form ---
 
@@ -180,14 +181,15 @@ const KIND_TABS: { kind: GoalMetricKind; label: string; icon: React.ReactNode; h
 ];
 
 interface MetricFormProps {
+    initialKind?: GoalMetricKind;
     onSubmit: (data: GoalMetricInput) => Promise<void>;
     onCancel: () => void;
 }
 
-const MetricForm: React.FC<MetricFormProps> = ({ onSubmit, onCancel }) => {
+const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit, onCancel }) => {
     const { habits } = useHabits();
     const goodHabits = habits.filter(h => !h.archived && h.kind !== 'bad');
-    const [kind, setKind] = useState<GoalMetricKind>('habit');
+    const [kind, setKind] = useState<GoalMetricKind>(initialKind);
     const [label, setLabel] = useState('');
     const [habitId, setHabitId] = useState(goodHabits[0]?.id ?? '');
     const [habitMode, setHabitMode] = useState<HabitMetricMode>('days');
@@ -226,7 +228,7 @@ const MetricForm: React.FC<MetricFormProps> = ({ onSubmit, onCancel }) => {
             : true;
 
     return (
-        <form onSubmit={submit} className="rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-500/5 p-4 space-y-3">
+        <form onSubmit={submit} className="rounded-xl bg-slate-50 dark:bg-zinc-800/40 p-4 space-y-3">
             <div className="flex items-center justify-between">
                 <div className="flex gap-1 p-1 bg-white dark:bg-zinc-900 rounded-lg border border-slate-200 dark:border-zinc-800">
                     {KIND_TABS.map(t => (
@@ -354,7 +356,7 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
     ), [metric, year]);
 
     return (
-        <div className="group/metric rounded-xl border border-slate-100 dark:border-zinc-800 p-3">
+        <div className="group/metric py-3 first:pt-0">
             <div className="flex items-center justify-between gap-2 mb-1.5">
                 <span className="flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200 min-w-0">
                     <span className="text-indigo-500 flex-shrink-0">{icon}</span>
@@ -362,8 +364,7 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
                     {metric.kind === 'habit' && !habit && <span className="text-xs font-normal text-red-400">(hábito eliminado)</span>}
                 </span>
                 <span className="flex items-center gap-2 flex-shrink-0">
-                    <span className="text-xs text-slate-500">{detail}</span>
-                    <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 w-9 text-right">{pctText(metric.progress)}</span>
+                    <span className="text-xs text-slate-500 tabular-nums">{detail}</span>
                     <button onClick={remove} className="opacity-0 group-hover/metric:opacity-100 p-0.5 text-slate-300 hover:text-red-500" title="Eliminar métrica">
                         <Trash2 size={13} />
                     </button>
@@ -373,7 +374,8 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
 
             {metric.kind === 'habit' && habit && (
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                    Automático: {metric.habitMode === 'days' ? 'días' : 'total registrado'} de <Link to={`/habits/${habit.id}`} className="underline hover:text-indigo-500">{habit.name}</Link> en {year}.
+                    Se actualiza con <Link to={`/habits/${habit.id}`} className="underline hover:text-indigo-500">{habit.name}</Link>
+                    {neededPace(metric, year) && <> · para llegar: <b className="font-semibold text-slate-500 dark:text-slate-400">{neededPace(metric, year)}</b></>}
                 </p>
             )}
 
@@ -479,6 +481,12 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
 
 // --- Goal card ---
 
+const MEASURE_OPTIONS: { kind: GoalMetricKind; icon: React.ReactNode; title: string; example: string }[] = [
+    { kind: 'habit', icon: <TrendingUp size={16} />, title: 'Con un hábito', example: 'Días que comés saludable' },
+    { kind: 'manual', icon: <Hash size={16} />, title: 'Con un número', example: 'Peso, % de grasa, tiempo' },
+    { kind: 'checklist', icon: <ListChecks size={16} />, title: 'Con hitos', example: 'Inscribirme, correr 21 km…' },
+];
+
 interface GoalCardProps {
     goal: Goal;
     onChange: (goal: Goal) => void;
@@ -489,10 +497,11 @@ interface GoalCardProps {
 const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit }) => {
     const { applyGame, notify } = useGame();
     const [busy, setBusy] = useState(false);
-    const [addingMetric, setAddingMetric] = useState(false);
+    const [addingKind, setAddingKind] = useState<GoalMetricKind | null>(null);
     const attrKey = toAttribute(goal.attribute);
     const attr = attrKey ? ATTRIBUTES[attrKey] : null;
     const questsDone = goal.quests.filter(q => q.status === 'done').length;
+    const isEmpty = goal.metrics.length === 0 && goal.quests.length === 0;
 
     const run = async (fn: () => Promise<GoalResult>) => {
         setBusy(true);
@@ -509,90 +518,99 @@ const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit })
     };
 
     const remove = () => {
-        const note = goal.progress >= 1 ? 'Las recompensas ganadas se conservan.' : 'Se revierten las recompensas de avance ganadas.';
-        if (!confirm(`¿Eliminar el objetivo "${goal.title}"? ${note}`)) return;
+        if (!confirm(`¿Eliminar el objetivo "${goal.title}"?`)) return;
         run(() => api.goals.delete(goal.id));
     };
 
     return (
         <div className={cn(
-            "bg-white dark:bg-zinc-900 rounded-2xl border p-5 shadow-sm group transition-opacity",
-            goal.progress >= 1 ? "border-amber-300 dark:border-amber-500/40" : "border-slate-200 dark:border-zinc-800",
+            "bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-sm group transition-opacity",
             busy && "opacity-60 pointer-events-none"
         )}>
-            <div className="flex items-start justify-between gap-3">
+            {/* Header */}
+            <div className="flex items-start gap-4 p-5">
+                <ProgressRing progress={goal.progress} />
                 <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                        {attr && <span className="text-xs font-bold text-slate-500" title={attr.hint}>{attr.icon} {attr.label}</span>}
+                    <h3 className="font-bold text-lg leading-snug text-slate-900 dark:text-slate-100">{goal.title}</h3>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+                        {attr && <span className="text-xs text-slate-500" title={attr.hint}>{attr.icon} {attr.label}</span>}
                         <PaceBadge goal={goal} />
                     </div>
-                    <h3 className="font-bold text-xl text-slate-800 dark:text-slate-100 flex items-center gap-2">
-                        {goal.progress >= 1 && <Trophy size={18} className="text-amber-500" />}
-                        {goal.title}
-                    </h3>
-                    {goal.description && <p className="text-sm text-slate-500 mt-1 whitespace-pre-line">{goal.description}</p>}
+                    {goal.description && <p className="text-sm text-slate-500 mt-2 whitespace-pre-line">{goal.description}</p>}
                 </div>
-                <div className="flex items-center gap-1">
-                    <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mr-1">{pctText(goal.progress)}</span>
-                    <button onClick={() => onEdit(goal)} className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg" title="Editar">
-                        <Pencil size={14} />
+                <div className="flex items-center -mr-2 -mt-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    <button onClick={() => onEdit(goal)} className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg" title="Editar">
+                        <Pencil size={15} />
                     </button>
-                    <button onClick={remove} className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-red-500 rounded-lg" title="Eliminar">
-                        <Trash2 size={14} />
+                    <button onClick={remove} className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg" title="Eliminar">
+                        <Trash2 size={15} />
                     </button>
                 </div>
             </div>
 
-            <div className="mt-3">
-                <GoalProgress progress={goal.progress} big />
-                <MilestoneRewards progress={goal.progress} />
-            </div>
-
-            <div className="mt-4 space-y-2">
-                {goal.metrics.map(m => <MetricView key={m.id} metric={m} year={goal.year} run={run} />)}
-
-                {goal.quests.length > 0 && (
-                    <div className="rounded-xl border border-slate-100 dark:border-zinc-800 p-3">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <span className="flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200">
-                                <Scroll size={14} className="text-indigo-500" /> Misiones
-                            </span>
-                            <span className="flex items-center gap-2">
-                                <span className="text-xs text-slate-500">{questsDone} / {goal.quests.length}</span>
-                                <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 w-9 text-right">{pctText(questsDone / goal.quests.length)}</span>
-                            </span>
-                        </div>
-                        <GoalProgress progress={questsDone / goal.quests.length} />
-                        <ul className="mt-2 space-y-0.5">
-                            {goal.quests.map(q => (
-                                <li key={q.id} className={cn("text-xs", q.status === 'done' ? "text-slate-400 line-through" : "text-slate-600 dark:text-slate-300")}>
-                                    {q.status === 'done' ? '✓' : '•'} {q.title}
-                                </li>
+            {/* Body */}
+            <div className="border-t border-slate-100 dark:border-zinc-800 px-5 py-4">
+                {isEmpty && !addingKind ? (
+                    <div>
+                        <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">¿Cómo vas a medir este objetivo?</p>
+                        <div className="space-y-1.5">
+                            {MEASURE_OPTIONS.map(o => (
+                                <button key={o.kind} onClick={() => setAddingKind(o.kind)}
+                                    className="w-full flex items-center gap-3 text-left rounded-xl border border-dashed border-slate-300 dark:border-zinc-700 hover:border-indigo-400 hover:bg-indigo-50/50 dark:hover:bg-indigo-500/5 px-3 py-2 transition-colors">
+                                    <span className="text-indigo-500 flex-shrink-0">{o.icon}</span>
+                                    <span className="text-sm font-bold text-slate-700 dark:text-slate-200">{o.title}</span>
+                                    <span className="text-xs text-slate-400 truncate">{o.example}</span>
+                                    <Plus size={14} className="ml-auto text-slate-300 flex-shrink-0" />
+                                </button>
                             ))}
-                        </ul>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="divide-y divide-slate-100 dark:divide-zinc-800">
+                        {goal.metrics.map(m => <MetricView key={m.id} metric={m} year={goal.year} run={run} />)}
+
+                        {goal.quests.length > 0 && (
+                            <div className="py-3 first:pt-0">
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <span className="flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200">
+                                        <Scroll size={14} className="text-indigo-500" /> Misiones
+                                    </span>
+                                    <span className="text-xs text-slate-500 tabular-nums">{questsDone} / {goal.quests.length}</span>
+                                </div>
+                                <GoalProgress progress={questsDone / goal.quests.length} />
+                                <ul className="mt-2 space-y-0.5">
+                                    {goal.quests.map(q => (
+                                        <li key={q.id} className={cn("text-xs", q.status === 'done' ? "text-slate-400 line-through" : "text-slate-600 dark:text-slate-300")}>
+                                            {q.status === 'done' ? '✓' : '•'} {q.title}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        {addingKind && (
+                            <div className="py-3 first:pt-0">
+                                <MetricForm
+                                    initialKind={addingKind}
+                                    onCancel={() => setAddingKind(null)}
+                                    onSubmit={async (data) => {
+                                        await run(() => api.goals.addMetric(goal.id, data, todayStr()));
+                                        setAddingKind(null);
+                                    }}
+                                />
+                            </div>
+                        )}
                     </div>
                 )}
 
-                {goal.metrics.length === 0 && goal.quests.length === 0 && !addingMetric && (
-                    <p className="text-sm text-slate-400 text-center py-2">Agregá una métrica para empezar a medir el avance.</p>
-                )}
-
-                {addingMetric ? (
-                    <MetricForm
-                        onCancel={() => setAddingMetric(false)}
-                        onSubmit={async (data) => {
-                            await run(() => api.goals.addMetric(goal.id, data, todayStr()));
-                            setAddingMetric(false);
-                        }}
-                    />
-                ) : (
-                    <div className="flex flex-wrap items-center gap-4 pt-1">
-                        <button onClick={() => setAddingMetric(true)} className="flex items-center gap-1.5 text-sm font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
-                            <Plus size={16} /> Métrica
+                {!isEmpty && !addingKind && (
+                    <div className="flex flex-wrap items-center gap-4 pt-3">
+                        <button onClick={() => setAddingKind('habit')} className="flex items-center gap-1 text-xs font-bold text-slate-400 hover:text-indigo-600">
+                            <Plus size={14} /> Agregar métrica
                         </button>
-                        <Link to="/misiones" className="flex items-center gap-1.5 text-sm font-bold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                        <Link to="/misiones" className="flex items-center gap-1 text-xs font-bold text-slate-400 hover:text-indigo-600"
                             title="Al crear o editar una misión, elegí este objetivo">
-                            <Scroll size={14} /> Vincular misión
+                            <Scroll size={13} /> Vincular misión
                         </Link>
                     </div>
                 )}
@@ -651,6 +669,8 @@ const GoalsView: React.FC = () => {
     const yearProgress = average(yearGoals.map(g => g.progress));
     const completed = yearGoals.filter(g => g.progress >= 1).length;
     const isCurrent = year === new Date().getFullYear();
+    const isFuture = year > new Date().getFullYear();
+    const daysToStart = Math.max(0, Math.ceil((new Date(year, 0, 1).getTime() - Date.now()) / 86400000));
 
     return (
         <div className="p-4 space-y-6">
@@ -668,7 +688,7 @@ const GoalsView: React.FC = () => {
                             </button>
                         </span>
                     </h2>
-                    <p className="text-slate-500 mt-1">Metas del año medidas con hábitos, números, hitos y misiones. Cada 25% de avance paga.</p>
+                    <p className="text-slate-500 mt-1">Qué querés lograr en el año y cómo lo vas a medir.</p>
                 </div>
                 {!showForm && !editing && (
                     <button onClick={() => setShowForm(true)}
@@ -679,21 +699,15 @@ const GoalsView: React.FC = () => {
             </div>
 
             {yearGoals.length > 0 && (
-                <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 shadow-sm">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
-                        <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Avance del {year}</span>
-                        <span className="text-sm text-slate-500">
-                            <b className="text-indigo-600 dark:text-indigo-400 text-lg">{pctText(yearProgress)}</b>
-                            {' '}· {completed}/{yearGoals.length} cumplidos
-                            {isCurrent && <> · pasó el {pctText(yearElapsed(year, new Date()))} del año</>}
-                        </span>
-                    </div>
-                    <GoalProgress progress={yearProgress} big />
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-500">
+                    <span><b className="text-slate-900 dark:text-white text-base">{pctText(yearProgress)}</b> de avance general</span>
+                    <span><b className="text-slate-900 dark:text-white text-base">{completed}/{yearGoals.length}</b> cumplidos</span>
+                    {isCurrent && <span>Pasó el <b className="text-slate-900 dark:text-white text-base">{pctText(yearElapsed(year, new Date()))}</b> del año</span>}
+                    {isFuture && <span>Arranca en <b className="text-slate-900 dark:text-white text-base">{daysToStart}</b> días: los hábitos cuentan desde el 1/1</span>}
                 </div>
             )}
 
             {showForm && <GoalForm year={year} onSubmit={create} onCancel={() => setShowForm(false)} />}
-            {editing && <GoalForm initial={editing} year={year} onSubmit={update} onCancel={() => setEditing(null)} />}
 
             {loading ? (
                 <div className="grid lg:grid-cols-2 gap-4">
@@ -706,15 +720,19 @@ const GoalsView: React.FC = () => {
                     </div>
                     <h3 className="text-lg font-bold text-slate-900 dark:text-white">Sin objetivos para {year}</h3>
                     <p className="text-slate-500 max-w-sm mx-auto mt-2">
-                        Definí qué querés lograr este año y cómo lo vas a medir. Al cruzar 25, 50, 75 y 100% cobrás XP y oro.
+                        Definí qué querés lograr y cómo lo vas a medir: con un hábito, un número o hitos.
                     </p>
-                    <div className="mt-4 flex justify-center">
-                        <DeltaChips xp={GOAL_MILESTONES.reduce((a, m) => a + m.xp, 0)} gold={GOAL_MILESTONES.reduce((a, m) => a + m.gold, 0)} suffix="en total por objetivo cumplido" />
-                    </div>
+                    {!showForm && (
+                        <button onClick={() => setShowForm(true)} className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-indigo-600 hover:underline">
+                            <Plus size={16} /> Crear el primero
+                        </button>
+                    )}
                 </div>
             ) : (
                 <div className="grid lg:grid-cols-2 gap-4 items-start">
-                    {yearGoals.map(g => (
+                    {yearGoals.map(g => editing?.id === g.id ? (
+                        <GoalForm key={g.id} initial={editing} year={year} onSubmit={update} onCancel={() => setEditing(null)} />
+                    ) : (
                         <GoalCard key={g.id} goal={g} onChange={replace} onRemove={remove}
                             onEdit={(x) => { setShowForm(false); setEditing(x); }} />
                     ))}
