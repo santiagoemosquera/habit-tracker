@@ -116,7 +116,8 @@ export const goals = pgTable("goals", {
     title: text("title").notNull(),
     description: text("description"),
     year: integer("year").notNull(),
-    attribute: text("attribute"),
+    attribute: text("attribute"), // legacy: mirrors the first of `attributes`
+    attributes: text("attributes").array().notNull().default(sql`'{}'::text[]`),
     order: integer("order").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
 });

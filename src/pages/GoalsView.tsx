@@ -9,7 +9,7 @@ import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } f
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import { useHabits } from '../context/HabitContext';
-import { ATTRIBUTES, ATTRIBUTE_KEYS, toAttribute, average, yearElapsed } from '../game/rules';
+import { ATTRIBUTES, ATTRIBUTE_KEYS, average, yearElapsed } from '../game/rules';
 import type { Attribute, Goal, GoalMetric, GoalMetricInput, GoalMetricKind, HabitMetricMode } from '../types/game';
 import { parseLocalDate } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
@@ -108,7 +108,9 @@ interface GoalFormProps {
 const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }) => {
     const [title, setTitle] = useState(initial?.title ?? '');
     const [description, setDescription] = useState(initial?.description ?? '');
-    const [attribute, setAttribute] = useState<Attribute | null>(toAttribute(initial?.attribute));
+    const [attributes, setAttributes] = useState<Attribute[]>(initial?.attributes ?? []);
+    const toggleVirtue = (key: Attribute) =>
+        setAttributes(prev => (prev.includes(key) ? prev.filter(a => a !== key) : [...prev, key]));
     const [goalYear, setGoalYear] = useState(initial?.year ?? year);
     const [saving, setSaving] = useState(false);
 
@@ -117,7 +119,7 @@ const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }
         if (!title.trim()) return;
         setSaving(true);
         try {
-            await onSubmit({ title: title.trim(), description: description.trim() || null, attribute, year: goalYear });
+            await onSubmit({ title: title.trim(), description: description.trim() || null, attributes, year: goalYear });
         } finally {
             setSaving(false);
         }
@@ -152,12 +154,14 @@ const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }
                         className="mt-1 block w-24 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent font-normal" />
                 </label>
                 <div className="flex-1 min-w-[14rem]">
-                    <span className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Virtud</span>
+                    <span className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Virtudes <span className="font-normal text-slate-400">(podés elegir varias)</span>
+                    </span>
                     <div className="flex flex-wrap gap-1.5">
                         {ATTRIBUTE_KEYS.map(key => (
-                            <button key={key} type="button" onClick={() => setAttribute(a => a === key ? null : key)}
+                            <button key={key} type="button" onClick={() => toggleVirtue(key)}
                                 className={cn("px-2.5 py-1 rounded-full border text-xs font-bold transition-all",
-                                    attribute === key ? "border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300" : "border-slate-200 dark:border-zinc-700 text-slate-500")}>
+                                    attributes.includes(key) ? "border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300" : "border-slate-200 dark:border-zinc-700 text-slate-500")}>
                                 {ATTRIBUTES[key].icon} {ATTRIBUTES[key].label}
                             </button>
                         ))}
@@ -498,8 +502,7 @@ const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit })
     const { applyGame, notify } = useGame();
     const [busy, setBusy] = useState(false);
     const [addingKind, setAddingKind] = useState<GoalMetricKind | null>(null);
-    const attrKey = toAttribute(goal.attribute);
-    const attr = attrKey ? ATTRIBUTES[attrKey] : null;
+    const virtues = goal.attributes.map(a => ATTRIBUTES[a]);
     const questsDone = goal.quests.filter(q => q.status === 'done').length;
     const isEmpty = goal.metrics.length === 0 && goal.quests.length === 0;
 
@@ -533,7 +536,7 @@ const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit })
                 <div className="min-w-0 flex-1">
                     <h3 className="font-bold text-lg leading-snug text-slate-900 dark:text-slate-100">{goal.title}</h3>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
-                        {attr && <span className="text-xs text-slate-500" title={attr.hint}>{attr.icon} {attr.label}</span>}
+                        {virtues.map(v => <span key={v.label} className="text-xs text-slate-500" title={v.hint}>{v.icon} {v.label}</span>)}
                         <PaceBadge goal={goal} />
                     </div>
                     {goal.description && <p className="text-sm text-slate-500 mt-2 whitespace-pre-line">{goal.description}</p>}

@@ -2,9 +2,19 @@ import { db } from '../src/db/index.js';
 import { goals, goalMetrics, goalCheckins, goalMilestones, habits } from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { loadGoals } from '../src/game/goals.js';
+import { toAttributes } from '../src/game/rules.js';
+
+/** Keeps the legacy single `attribute` in sync with the list of virtues. */
+const withVirtues = (fields: Record<string, any>) => {
+    if (fields.attributes !== undefined) {
+        fields.attributes = toAttributes(Array.isArray(fields.attributes) ? fields.attributes : []);
+        fields.attribute = fields.attributes[0] ?? null;
+    }
+    return fields;
+};
 import { GameError, deleteGoal, syncGoalRewards } from '../src/game/engine.js';
 
-const GOAL_FIELDS = ['title', 'description', 'year', 'attribute', 'order'] as const;
+const GOAL_FIELDS = ['title', 'description', 'year', 'attributes', 'order'] as const;
 const METRIC_FIELDS = ['label', 'habitId', 'habitMode', 'startValue', 'targetValue', 'unit', 'order'] as const;
 const METRIC_KINDS = ['habit', 'manual', 'checklist'];
 
@@ -83,14 +93,14 @@ export default async function handler(req: any, res: any) {
 
         switch (action) {
             case 'create': {
-                const fields = pick(body, GOAL_FIELDS);
+                const fields = withVirtues(pick(body, GOAL_FIELDS));
                 if (!fields.title?.trim()) return res.status(400).json({ message: 'Falta el título' });
                 fields.year = Number(fields.year) || new Date().getFullYear();
                 const [goal] = await db.insert(goals).values(fields as any).returning();
                 return respond(goal.id, 201);
             }
             case 'update': {
-                const fields = pick(body, GOAL_FIELDS);
+                const fields = withVirtues(pick(body, GOAL_FIELDS));
                 if (fields.year != null) fields.year = Number(fields.year);
                 await db.update(goals).set(fields).where(eq(goals.id, id));
                 return respond(id);

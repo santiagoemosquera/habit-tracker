@@ -299,24 +299,36 @@ class Game {
         ]);
         for (const goal of views) {
             const pct = Math.round(goal.progress * 1000) / 10;
-            const attribute = toAttribute(goal.attribute) ?? DEFAULT_ATTRIBUTE;
+            const virtues = goal.attributes.length ? goal.attributes : [DEFAULT_ATTRIBUTE];
             for (const m of GOAL_MILESTONES) {
-                const ev = events.find(e => e.sourceId === goal.id && (e.meta as { threshold?: number } | null)?.threshold === m.pct);
+                const evs = events.filter(e => e.sourceId === goal.id && (e.meta as { threshold?: number } | null)?.threshold === m.pct);
                 const reached = pct >= m.pct;
-                if (reached && !ev) {
+                if (reached && evs.length === 0) {
+                    // The XP is split among the goal's virtues; the gold goes once
                     const r = goalMilestoneReward(m, this.mode);
-                    const inserted = await this.insert({
-                        type: 'goal', sourceId: goal.id, date, ...r, attribute,
-                        label: `${goal.title} · ${m.pct}%`, meta: { threshold: m.pct, year: goal.year },
-                    });
-                    if (inserted) {
+                    const share = Math.floor(r.xp / virtues.length);
+                    let paid = 0;
+                    for (const [i, attribute] of virtues.entries()) {
+                        const xp = i === virtues.length - 1 ? r.xp - share * (virtues.length - 1) : share;
+                        const inserted = await this.insert({
+                            type: 'goal', sourceId: goal.id, date, xp, gold: i === 0 ? r.gold : 0, attribute,
+                            label: `${goal.title} · ${m.pct}%`, meta: { threshold: m.pct, year: goal.year },
+                        });
+                        if (inserted) paid++;
+                    }
+                    if (paid > 0) {
                         this.deltas.push({
                             label: m.pct === 100 ? `🏆 ¡Objetivo cumplido! ${goal.title}` : `🎯 ${goal.title}: ${m.pct}% alcanzado`,
-                            ...r, hp: 0, attribute, tone: 'reward',
+                            ...r, hp: 0, attribute: virtues.length === 1 ? virtues[0] : null, tone: 'reward',
                         });
                     }
-                } else if (!reached && ev) {
-                    await this.revoke(eq(gameEvents.id, ev.id), `${goal.title} bajó del ${m.pct}%`);
+                } else if (!reached && evs.length > 0) {
+                    const removed = await db.delete(gameEvents).where(inArray(gameEvents.id, evs.map(e => e.id))).returning();
+                    this.deltas.push({
+                        label: `${goal.title} bajó del ${m.pct}%`,
+                        xp: -removed.reduce((a, e) => a + e.xp, 0), gold: -removed.reduce((a, e) => a + e.gold, 0),
+                        hp: 0, tone: 'revert',
+                    });
                 }
             }
         }

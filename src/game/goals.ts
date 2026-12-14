@@ -2,7 +2,7 @@
 import { db } from '../db/index.js';
 import { goals, goalMetrics, goalCheckins, goalMilestones, habits, habitLogs, quests } from '../db/schema.js';
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
-import { average, isLogCompleted, metricProgress } from './rules.js';
+import { average, isLogCompleted, metricProgress, toAttributes } from './rules.js';
 import type { Goal, GoalMetric } from '../types/game';
 
 type MetricRow = typeof goalMetrics.$inferSelect;
@@ -81,7 +81,10 @@ export async function loadGoals(ids?: string[]): Promise<Goal[]> {
 
         return {
             ...goal,
-            attribute: goal.attribute as Goal['attribute'],
+            ...(() => {
+                const attributes = toAttributes(goal.attributes?.length ? goal.attributes : [goal.attribute]);
+                return { attributes, attribute: attributes[0] ?? null };
+            })(),
             createdAt: goal.createdAt.toISOString(),
             metrics: ms,
             quests: gQuests,

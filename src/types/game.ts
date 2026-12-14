@@ -173,7 +173,8 @@ export interface Goal {
     title: string;
     description: string | null;
     year: number;
-    attribute: Attribute | null;
+    attribute: Attribute | null; // first virtue (legacy)
+    attributes: Attribute[];
     order: number;
     createdAt: string;
     metrics: GoalMetric[];

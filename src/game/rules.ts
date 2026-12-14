@@ -30,6 +30,16 @@ export function toAttribute(value?: string | null): Attribute | null {
     return LEGACY_ATTRIBUTES[value] ?? null;
 }
 
+/** Cleans a list of stored virtues: maps legacy names, drops unknown values and duplicates. */
+export function toAttributes(values: readonly (string | null | undefined)[] | null | undefined): Attribute[] {
+    const out: Attribute[] = [];
+    for (const v of values ?? []) {
+        const a = toAttribute(v);
+        if (a && !out.includes(a)) out.push(a);
+    }
+    return out;
+}
+
 const CATEGORY_KEYWORDS: Record<Attribute, string[]> = {
     wisdom: ['sabidur', 'wisdom', 'mente', 'mind', 'estudio', 'study', 'lectura', 'leer', 'read', 'aprend', 'learn', 'idioma', 'curso', 'formaci'],
     serenity: ['serenidad', 'calma', 'paz', 'bienestar', 'mindful', 'medit', 'journal', 'camin', 'respir'],
