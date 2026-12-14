@@ -4,13 +4,14 @@ import { useHabits } from '../context/HabitContext';
 import { Check, Flame, Plus, Minus, Calendar as CalendarIcon, ChevronDown, Trash2, Settings, GripVertical } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import MonthCalendar from './CalendarView';
 import AddHabitModal from './AddHabitModal';
 import DeltaChips from './game/DeltaChips';
 import { useGame } from '../context/GameContext';
-import { describeActiveDays, expectedHabitReward, habitTags, isActiveOn, logTier, minimumOf } from '../game/rules';
+import { describeHabit, expectedHabitReward, unitLabel, habitTags, isActiveOn, logTier, minimumOf } from '../game/rules';
 import { TagChips } from './TagChips';
 
 interface HabitCardProps {
@@ -109,7 +110,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 className={cn(
-                    "bg-white dark:bg-zinc-900 rounded-2xl p-5 border shadow-sm transition-shadow hover:shadow-md cursor-pointer group", // Added group for hover effects
+                    "relative bg-white dark:bg-zinc-900 rounded-2xl p-5 border shadow-sm transition-shadow hover:shadow-md cursor-pointer group",
                     isCompletedForDate ? "border-green-200 bg-green-50/20 dark:bg-green-900/10 dark:border-green-800" : "border-slate-200 dark:border-zinc-800",
                     !isTodaySelected && "ring-2 ring-indigo-100 dark:ring-indigo-900", // Visual cue when editing history
                     isDragOver && "ring-2 ring-indigo-400"
@@ -119,36 +120,36 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                 onDrop={onDrop}
             >
                 <div className="flex justify-between items-start mb-2">
-                    <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-start gap-1.5 mb-1">
                             <span
                                 draggable
                                 onClick={(e) => e.stopPropagation()}
                                 onDragStart={onDragStart}
                                 onDragEnd={onDragEnd}
-                                className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 dark:text-zinc-700 dark:hover:text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity -ml-1"
+                                className="absolute left-1 top-6 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 dark:text-zinc-700 dark:hover:text-zinc-500 opacity-0 group-hover:opacity-100 touch:hidden transition-opacity"
                                 title="Arrastrar para reordenar"
                             >
                                 <GripVertical size={16} />
                             </span>
                             <h3
                                 onClick={(e) => { e.stopPropagation(); navigate(`/habits/${habit.id}`); }}
-                                className="font-bold text-lg text-slate-800 dark:text-slate-100 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors cursor-pointer underline decoration-dotted decoration-slate-300 hover:decoration-indigo-500"
+                                className="font-bold text-lg leading-snug text-slate-800 dark:text-slate-100 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors cursor-pointer break-words min-w-0"
+                                title="Ver estadísticas"
                             >
                                 {habit.name}
                             </h3>
                             {stats.currentStreak > 0 && (
-                                <div className="flex items-center text-xs font-bold text-orange-500 bg-orange-100 px-2 py-0.5 rounded-full">
+                                <div className="flex items-center text-xs font-bold text-orange-500 bg-orange-100 dark:bg-orange-500/15 px-2 py-0.5 rounded-full mt-1 flex-shrink-0" title={`Racha de ${stats.currentStreak}`}>
                                     <Flame size={12} className="mr-1 fill-orange-500" />
                                     {stats.currentStreak}
                                 </div>
                             )}
 
-                            {/* Edit Button (Visible on hover or expanded) */}
                             <button
                                 onClick={(e) => { e.stopPropagation(); setShowEditModal(true); }}
-                                className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-opacity"
-                                title="Settings"
+                                className="opacity-0 group-hover:opacity-100 touch:opacity-100 p-1 mt-0.5 text-slate-400 hover:text-indigo-600 transition-opacity flex-shrink-0"
+                                title="Editar"
                             >
                                 <Settings size={14} />
                             </button>
@@ -159,7 +160,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                                         deleteHabit(habit.id);
                                     }
                                 }}
-                                className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-red-500 transition-opacity"
+                                className="opacity-0 group-hover:opacity-100 touch:opacity-100 p-1 mt-0.5 text-slate-400 hover:text-red-500 transition-opacity flex-shrink-0"
                                 title="Eliminar hábito"
                             >
                                 <Trash2 size={14} />
@@ -169,29 +170,22 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                         {/* Date status or habit details */}
                         {!isTodaySelected ? (
                             <div className="flex items-center gap-2 mb-1 animate-pulse">
-                                <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded">
-                                    Editing: {format(selectedDate, 'MMM d')}
+                                <span className="text-xs font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-500/10 px-2 py-0.5 rounded">
+                                    Editando: {format(selectedDate, "EEE d 'de' MMM", { locale: es })}
                                 </span>
                                 <button
                                     onClick={(e) => { e.stopPropagation(); setSelectedDate(new Date()); }}
                                     className="text-xs text-slate-400 hover:text-indigo-600 underline"
                                 >
-                                    Reset to Today
+                                    Volver a hoy
                                 </button>
                             </div>
                         ) : (
                             <div className="flex flex-wrap items-center gap-2">
-                                <p className="text-sm text-slate-500 capitalize flex items-center gap-2">
-                                    {habit.frequency === 'daily' && habit.activeDays ? describeActiveDays(habit.activeDays) : habit.frequency} • {habit.frequency === 'daily' ? `Goal: ${habit.targetValue} ${habit.unit || 'times'}` : `Goal: ${habit.goal}x / ${habit.frequency === 'weekly' ? 'week' : 'month'}`}
-                                </p>
+                                <p className="text-sm text-slate-500">{describeHabit(habit)}</p>
                                 {isRestDay && !isCompletedForDate && (
                                     <span className="text-[11px] font-bold text-slate-500 bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded-md">Día libre</span>
                                 )}
-                                <DeltaChips
-                                    xp={shownReward.xp}
-                                    gold={shownReward.gold}
-                                    className={cn(isCompletedForDate && extraPct === 0 && "opacity-50")}
-                                />
                                 <TagChips tags={habitTags(habit)} />
                             </div>
                         )}
@@ -231,7 +225,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                                         onKeyDown={handleInputKeyDown}
                                         className="font-bold text-xl text-slate-800 dark:text-slate-100 w-16 text-center bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none transition-colors"
                                     />
-                                    <span className="text-xs text-slate-500 dark:text-slate-400">/ {habit.targetValue} {habit.unit}</span>
+                                    <span className="text-xs text-slate-500 dark:text-slate-400">/ {habit.targetValue} {unitLabel(habit.unit)}</span>
                                 </div>
                             </div>
 
@@ -268,7 +262,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                                 <button
                                     onClick={(e) => {
                                         e.stopPropagation();
-                                        if (confirm('¿Seguro que quieres eliminar este registro?')) {
+                                        if (confirm('¿Borrar el registro de este día?')) {
                                             toggleHabitCompletion(habit.id, selectedDateStr, 0);
                                         }
                                     }}
@@ -282,10 +276,17 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                     </div>
                 )}
 
-                {/* Expand Hint */}
-                <div className="mt-4 flex items-center justify-between text-xs text-slate-400 group-hover:text-indigo-500 transition-colors">
-                    <span className="flex items-center gap-1"><CalendarIcon size={12} /> {stats.totalCompletions} completions</span>
-                    <ChevronDown size={16} className={cn("transition-transform", isExpanded && "rotate-180")} />
+                {/* Footer: reward + calendar toggle */}
+                <div className="mt-4 flex items-center justify-between gap-2 text-xs text-slate-400">
+                    <DeltaChips
+                        xp={shownReward.xp}
+                        gold={shownReward.gold}
+                        className={cn("opacity-80", isCompletedForDate && extraPct === 0 && "opacity-40")}
+                    />
+                    <span className="flex items-center gap-1 group-hover:text-indigo-500 transition-colors">
+                        <CalendarIcon size={12} /> Calendario
+                        <ChevronDown size={14} className={cn("transition-transform", isExpanded && "rotate-180")} />
+                    </span>
                 </div>
 
                 {/* Expanded Content: Calendar */}
@@ -298,7 +299,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                             className="overflow-hidden"
                             onClick={e => e.stopPropagation()} // Prevent closing when clicking inside
                         >
-                            <div className="pt-4 border-t border-slate-100 mt-4">
+                            <div className="pt-4 border-t border-slate-100 dark:border-zinc-800 mt-4">
                                 <MonthCalendar
                                     habit={habit}
                                     logs={logs.filter(l => l.habitId === habit.id)}

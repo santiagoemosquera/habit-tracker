@@ -103,6 +103,8 @@ export const DROP_CHANCE = 0.05;
 export const DROP_MIN = 10;
 export const DROP_MAX = 30;
 export const PERFECT_DAY = { xp: 50, gold: 25, regen: 10 };
+/** HP recovered on a good (≥80%) but not perfect day, so a solid week heals you. */
+export const GOOD_DAY_REGEN = 5;
 export const CLEAN_DAY_XP = 5;
 export const QUEST_STEP_XP = 5;
 export const QUEST_EARLY_BONUS = 0.25;
@@ -232,6 +234,26 @@ export function describeActiveDays(activeDays?: string | null) {
     if (!days) return 'Todos los días';
     if ([...days].sort().join(',') === WORKDAYS) return 'Lun–Vie';
     return WEEKDAYS.filter(w => days.includes(w.day)).map(w => w.label).join(', ');
+}
+
+const UNIT_ES: Record<string, string> = {
+    minute: 'min', minutes: 'min', min: 'min', mins: 'min', times: 'veces', time: 'vez', pages: 'páginas', page: 'página',
+    hours: 'h', hour: 'h', steps: 'pasos', glasses: 'vasos', liters: 'litros', km: 'km',
+};
+
+/** Short Spanish label for a habit unit ("minutes" → "min"). */
+export const unitLabel = (unit?: string | null) => (unit ? UNIT_ES[unit.trim().toLowerCase()] ?? unit : '');
+
+/** "Lun–Vie · 15 min", "Todos los días", "3 veces por semana". */
+export function describeHabit(habit: Pick<GameHabit, 'frequency' | 'metricType' | 'targetValue' | 'goal' | 'activeDays'> & { unit?: string | null }) {
+    const target = habit.metricType === 'boolean' ? '' : `${habit.targetValue} ${unitLabel(habit.unit)}`.trim();
+    if (habit.frequency === 'daily') {
+        const days = describeActiveDays(habit.activeDays);
+        return target ? `${days} · ${target}` : days;
+    }
+    const per = habit.frequency === 'weekly' ? 'semana' : 'mes';
+    const times = `${habit.goal} ${habit.goal === 1 ? 'vez' : 'veces'} por ${per}`;
+    return target ? `${times} · ${target} c/u` : times;
 }
 
 /** Whether a daily habit is due on a YYYY-MM-DD date (rest days don't count as misses). */

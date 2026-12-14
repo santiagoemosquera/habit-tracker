@@ -255,7 +255,7 @@ const TaskSection: React.FC<TaskSectionProps> = ({ tasks, onAddTask, onUpdateTas
                                 <div className="flex-1">
                                     <div className="flex items-start justify-between">
                                         <h4 className="font-medium text-slate-800 dark:text-slate-100 text-lg leading-tight">{task.title}</h4>
-                                        <div className="flex items-center gap-1 bg-white dark:bg-slate-800 rounded-lg opacity-0 group-hover:opacity-100 transition-all">
+                                        <div className="flex items-center gap-1 bg-white dark:bg-slate-800 rounded-lg opacity-0 group-hover:opacity-100 touch:opacity-100 transition-all">
                                             <button
                                                 onClick={() => setEditingTaskId(task.id)}
                                                 className="p-1.5 text-slate-300 hover:text-indigo-500 transition-colors"

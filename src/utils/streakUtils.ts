@@ -3,7 +3,8 @@ import { differenceInDays, differenceInCalendarWeeks, differenceInCalendarMonths
 import { parseLocalDate } from './dateHelpers';
 import { isActiveOn, isLogSatisfied } from '../game/rules';
 
-export function calculateStreak(habit: Habit, logs: HabitLog[]): number {
+/** Current streak, counted backwards from `anchor` (today by default). */
+export function calculateStreak(habit: Habit, logs: HabitLog[], anchor: Date = new Date()): number {
     if (!logs || logs.length === 0) return 0;
 
     // 1. Sort logs by date descending
@@ -14,7 +15,7 @@ export function calculateStreak(habit: Habit, logs: HabitLog[]): number {
 
     if (habitLogs.length === 0) return 0;
 
-    const today = startOfDay(new Date());
+    const today = startOfDay(anchor);
 
     // Helper to check if a specific period (day/week/month) is completed
     const isPeriodCompleted = (date: Date): boolean => {
@@ -145,4 +146,14 @@ export function calculateStreak(habit: Habit, logs: HabitLog[]): number {
     }
 
     return streak;
+}
+
+/** Best streak ever: the longest run ending on any logged day. */
+export function calculateLongestStreak(habit: Habit, logs: HabitLog[]): number {
+    const dates = [...new Set(logs.filter(l => l.habitId === habit.id && l.value > 0).map(l => l.date))];
+    let best = 0;
+    for (const d of dates) {
+        best = Math.max(best, calculateStreak(habit, logs, parseLocalDate(d)));
+    }
+    return best;
 }

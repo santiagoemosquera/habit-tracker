@@ -124,7 +124,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
             <div className="relative bg-white rounded-2xl w-full max-w-lg shadow-2xl p-6 md:p-8 animate-in fade-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-2xl font-bold text-slate-900">
-                        {initialHabit ? (isBad ? 'Editar mal hábito' : 'Edit Habit') : (isBad ? 'Nuevo mal hábito' : 'New Habit')}
+                        {initialHabit ? (isBad ? 'Editar mal hábito' : 'Editar hábito') : (isBad ? 'Nuevo mal hábito' : 'Nuevo hábito')}
                     </h2>
                     <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100">
                         <X size={20} />
@@ -155,13 +155,13 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                     {/* Name */}
                     <div>
                         <label className="block text-sm font-bold text-slate-700 mb-2">
-                            {isBad ? '¿Qué querés dejar de hacer?' : 'What do you want to achieve?'}
+                            {isBad ? '¿Qué querés dejar de hacer?' : '¿Qué querés hacer?'}
                         </label>
                         <input
                             type="text"
                             value={name}
                             onChange={e => setName(e.target.value)}
-                            placeholder={isBad ? 'ej. Comer chatarra, scrollear en la cama...' : 'e.g. Read books, Run 5km...'}
+                            placeholder={isBad ? 'ej. Comer chatarra, scrollear en la cama...' : 'ej. Leer 15 minutos, caminar, meditar…'}
                             className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all text-lg"
                         />
                     </div>
@@ -176,28 +176,28 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                     <div className="grid grid-cols-2 gap-6">
                         {/* Frequency */}
                         <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-2">How often?</label>
+                            <label className="block text-sm font-bold text-slate-700 mb-2">¿Cada cuánto?</label>
                             <select
                                 value={frequency}
                                 onChange={(e) => setFrequency(e.target.value as Frequency)}
                                 className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all appearance-none"
                             >
-                                <option value="daily">Daily</option>
-                                <option value="weekly">Weekly</option>
-                                <option value="monthly">Monthly</option>
+                                <option value="daily">Diario</option>
+                                <option value="weekly">Semanal</option>
+                                <option value="monthly">Mensual</option>
                             </select>
                         </div>
 
                         {/* Metric Type */}
                         <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-2">How to track?</label>
+                            <label className="block text-sm font-bold text-slate-700 mb-2">¿Cómo lo medís?</label>
                             <select
                                 value={metricType}
                                 onChange={(e) => setMetricType(e.target.value as MetricType)}
                                 className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all appearance-none"
                             >
-                                <option value="boolean">Yes / No</option>
-                                <option value="numeric">Number (Count)</option>
+                                <option value="boolean">Sí / No</option>
+                                <option value="numeric">Cantidad</option>
                             </select>
                         </div>
                     </div>
@@ -240,7 +240,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                             {frequency !== 'daily' && (
                                 <div>
                                     <label className="block text-sm font-medium text-slate-600 mb-1">
-                                        Times per {frequency === 'weekly' ? 'week' : 'month'}
+                                        Veces por {frequency === 'weekly' ? 'semana' : 'mes'}
                                     </label>
                                     <div className="flex items-center gap-3">
                                         <input
@@ -250,14 +250,14 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                                             onChange={e => setGoal(parseInt(e.target.value) || 1)}
                                             className="w-20 px-3 py-2 rounded-lg border border-slate-200"
                                         />
-                                        <span className="text-slate-500 text-sm">times</span>
+                                        <span className="text-slate-500 text-sm">veces</span>
                                     </div>
                                 </div>
                             )}
 
                             {metricType === 'numeric' && (
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-600 mb-2">Target per day/entry</label>
+                                    <label className="block text-sm font-medium text-slate-600 mb-2">Objetivo por día</label>
                                     <div className="flex gap-3">
                                         <div className="flex-1">
                                             <input
@@ -266,7 +266,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                                                 value={targetValue}
                                                 onChange={e => setTargetValue(parseInt(e.target.value) || 1)}
                                                 className="w-full px-3 py-2 rounded-lg border border-slate-200"
-                                                placeholder="Value"
+                                                placeholder="Cantidad"
                                             />
                                         </div>
                                         <div className="flex-1">
@@ -275,7 +275,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                                                 value={unit}
                                                 onChange={e => setUnit(e.target.value)}
                                                 className="w-full px-3 py-2 rounded-lg border border-slate-200"
-                                                placeholder="Unit (e.g. pages)"
+                                                placeholder="Unidad (ej. páginas, min)"
                                             />
                                         </div>
                                     </div>
@@ -422,7 +422,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         )}
                     >
                         <Check size={20} />
-                        {initialHabit ? 'Save Changes' : isBad ? 'Crear mal hábito' : 'Create Habit'}
+                        {initialHabit ? 'Guardar cambios' : isBad ? 'Crear mal hábito' : 'Crear hábito'}
                     </button>
                 </form>
             </div>

@@ -6,7 +6,7 @@ import { goalIdsForHabit, loadGoals } from './goals.js';
 import { and, eq, sql, desc, gte, lte, inArray, isNotNull } from 'drizzle-orm';
 import { addDays, format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subDays } from 'date-fns';
 import {
-    ATTRIBUTE_KEYS, MODES, PERFECT_DAY, CLEAN_DAY_XP, MAX_JUDGED_DAYS, COMBO_THRESHOLD, SHOP_ITEMS,
+    ATTRIBUTE_KEYS, MODES, PERFECT_DAY, GOOD_DAY_REGEN, CLEAN_DAY_XP, MAX_JUDGED_DAYS, COMBO_THRESHOLD, SHOP_ITEMS,
     levelFromXp, titleForLevel, maxHp, comboMultiplier, xpToNext, attributeForHabit, isBadHabit, isLogCompleted, isLogSatisfied, logTier, isActiveOn,
     computeHabitReward, computeHabitGoalBonus, computeBadHabitPenalty, computeMissedDailyDamage,
     computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty, GOAL_MILESTONES, goalMilestoneReward, DEFAULT_ATTRIBUTE, toAttribute,
@@ -95,10 +95,11 @@ class Game {
     deltas: GameDelta[] = [];
     private dirty = false;
 
-    constructor(public p: PlayerRow) { }
+    constructor(public p: PlayerRow, private startLevel: number) { }
 
     static async load() {
-        return new Game(await getPlayerRow());
+        const [p, totals] = await Promise.all([getPlayerRow(), getTotals()]);
+        return new Game(p, totals.level);
     }
 
     get mode() {
@@ -158,6 +159,15 @@ class Game {
     }
 
     async finish(): Promise<GamePayload> {
+        // Leveling up fully restores HP
+        const totals = await getTotals();
+        if (totals.level > this.startLevel) {
+            const full = maxHp(totals.level);
+            if (this.p.hp < full) {
+                this.deltas.push({ label: '🆙 ¡Subiste de nivel! Vida restaurada', xp: 0, gold: 0, hp: full - this.p.hp, tone: 'info' });
+                this.set({ hp: full });
+            }
+        }
         if (this.dirty) {
             const { id, createdAt, ...rest } = this.p;
             void createdAt;
@@ -547,7 +557,8 @@ export async function judgeDays(today: string): Promise<{ report: JudgmentDay[];
         const cleanDays = bads.filter(h => !dayLogs.some(l => l.habitId === h.id && l.value > 0)).length;
         const cleanXp = cleanDays * Math.round(CLEAN_DAY_XP * m.reward);
         const perfect = dailies.length > 0 && dailies.every(full);
-        const regen = perfect ? PERFECT_DAY.regen : 0;
+        const goodDay = dailies.length > 0 && completed / dailies.length >= COMBO_THRESHOLD;
+        const regen = perfect ? PERFECT_DAY.regen : goodDay ? GOOD_DAY_REGEN : 0;
 
         let comboBroken = false;
         let shieldUsed = false;

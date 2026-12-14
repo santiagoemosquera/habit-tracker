@@ -369,7 +369,7 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
                 </span>
                 <span className="flex items-center gap-2 flex-shrink-0">
                     <span className="text-xs text-slate-500 tabular-nums">{detail}</span>
-                    <button onClick={remove} className="opacity-0 group-hover/metric:opacity-100 p-0.5 text-slate-300 hover:text-red-500" title="Eliminar métrica">
+                    <button onClick={remove} className="opacity-0 group-hover/metric:opacity-100 touch:opacity-100 p-0.5 text-slate-300 hover:text-red-500" title="Eliminar métrica">
                         <Trash2 size={13} />
                     </button>
                 </span>
@@ -436,7 +436,7 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
                                             <span className="flex items-center gap-2">
                                                 <b className="text-slate-700 dark:text-slate-300">{fmtNum(c.value)} {metric.unit}</b>
                                                 <button onClick={() => run(() => api.goals.deleteCheckin(c.id, today))}
-                                                    className="opacity-0 group-hover/ci:opacity-100 text-slate-300 hover:text-red-500" title="Borrar registro">
+                                                    className="opacity-0 group-hover/ci:opacity-100 touch:opacity-100 text-slate-300 hover:text-red-500" title="Borrar registro">
                                                     <X size={12} />
                                                 </button>
                                             </span>
@@ -463,7 +463,7 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
                             <span className={cn("text-sm flex-1", s.done ? "text-slate-400 line-through" : "text-slate-700 dark:text-slate-300")}>{s.title}</span>
                             {s.doneAt && <span className="text-[11px] text-slate-400">{format(parseLocalDate(s.doneAt), 'd/M')}</span>}
                             <button onClick={() => run(() => api.goals.deleteMilestone(s.id, today))}
-                                className="opacity-0 group-hover/step:opacity-100 p-0.5 text-slate-300 hover:text-red-500"><X size={14} /></button>
+                                className="opacity-0 group-hover/step:opacity-100 touch:opacity-100 p-0.5 text-slate-300 hover:text-red-500"><X size={14} /></button>
                         </div>
                     ))}
                     <form className="flex items-center gap-2 pt-1" onSubmit={e => {
@@ -541,7 +541,7 @@ const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit })
                     </div>
                     {goal.description && <p className="text-sm text-slate-500 mt-2 whitespace-pre-line">{goal.description}</p>}
                 </div>
-                <div className="flex items-center -mr-2 -mt-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                <div className="flex items-center -mr-2 -mt-1 opacity-0 group-hover:opacity-100 touch:opacity-100 focus-within:opacity-100 transition-opacity">
                     <button onClick={() => onEdit(goal)} className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg" title="Editar">
                         <Pencil size={15} />
                     </button>

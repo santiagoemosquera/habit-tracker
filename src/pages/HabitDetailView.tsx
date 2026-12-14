@@ -8,6 +8,7 @@ import MonthCalendar from '../components/CalendarView';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { getWeeklyStats, getMonthlyStats, getYearlyStats } from '../utils/chartUtils';
 import { calculateMonthlyCompliance } from '../utils/statsUtils';
+import { describeHabit } from '../game/rules';
 
 type Tab = 'week' | 'month' | 'year';
 
@@ -22,8 +23,8 @@ const HabitDetailView = () => {
     if (!habit) {
         return (
             <div className="p-8 text-center">
-                <p className="text-slate-500">Habit not found</p>
-                <button onClick={() => navigate(-1)} className="mt-4 text-blue-500">Go Back</button>
+                <p className="text-slate-500">No se encontró el hábito</p>
+                <button onClick={() => navigate(-1)} className="mt-4 text-indigo-500">Volver</button>
             </div>
         );
     }
@@ -47,26 +48,29 @@ const HabitDetailView = () => {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-[#09090b] text-slate-900 dark:text-slate-100 pb-24">
+        <div className="text-slate-900 dark:text-slate-100">
             {/* Header */}
-            <div className="sticky top-0 z-10 bg-white dark:bg-[#09090b] border-b border-slate-100 dark:border-zinc-800 px-4 py-4 flex items-center gap-4">
+            <div className="px-4 pt-4 flex items-center gap-3">
                 <button onClick={() => navigate(-1)} className="p-2 -ml-2 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-full transition-colors">
                     <ArrowLeft size={24} />
                 </button>
-                <h1 className="text-xl font-bold">{habit.name}</h1>
+                <div className="min-w-0">
+                    <h1 className="text-2xl font-bold leading-tight">{habit.name}</h1>
+                    <p className="text-sm text-slate-500">{describeHabit(habit)}</p>
+                </div>
             </div>
 
             <div className="p-4 space-y-6">
 
                 {/* Stats Grid */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-slate-100 dark:border-zinc-800 flex flex-col items-center justify-center gap-2">
                         <div className="p-2 bg-orange-100 dark:bg-orange-900/20 text-orange-500 rounded-full">
                             <Flame size={20} className="fill-current" />
                         </div>
                         <div className="text-center">
                             <span className="block text-2xl font-bold">{stats.currentStreak}</span>
-                            <span className="text-xs text-slate-400">Racha Actual</span>
+                            <span className="text-xs text-slate-400">Racha actual</span>
                         </div>
                     </div>
                     <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-slate-100 dark:border-zinc-800 flex flex-col items-center justify-center gap-2">
@@ -75,7 +79,7 @@ const HabitDetailView = () => {
                         </div>
                         <div className="text-center">
                             <span className="block text-2xl font-bold">{stats.longestStreak}</span>
-                            <span className="text-xs text-slate-400">Mejor Racha</span>
+                            <span className="text-xs text-slate-400">Mejor racha</span>
                         </div>
                     </div>
                     <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-slate-100 dark:border-zinc-800 flex flex-col items-center justify-center gap-2">
@@ -84,7 +88,7 @@ const HabitDetailView = () => {
                         </div>
                         <div className="text-center">
                             <span className="block text-2xl font-bold">{stats.totalCompletions}</span>
-                            <span className="text-xs text-slate-400">Total</span>
+                            <span className="text-xs text-slate-400">Días registrados</span>
                         </div>
                     </div>
                     <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-slate-100 dark:border-zinc-800 flex flex-col items-center justify-center gap-2">
@@ -93,7 +97,7 @@ const HabitDetailView = () => {
                         </div>
                         <div className="text-center">
                             <span className="block text-2xl font-bold">{compliance}%</span>
-                            <span className="text-xs text-slate-400">Este Mes</span>
+                            <span className="text-xs text-slate-400">Cumplimiento del mes</span>
                         </div>
                     </div>
                 </div>
@@ -149,7 +153,9 @@ const HabitDetailView = () => {
 
                 {/* Calendar Section */}
                 <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-slate-100 dark:border-zinc-800 p-6">
-                    <h3 className="font-bold mb-4">Historial</h3>
+                    <h3 className="font-bold mb-1">Historial</h3>
+                    <p className="text-xs text-slate-400 mb-2">Tocá un día para marcarlo o desmarcarlo.</p>
+                    <div className="max-w-md mx-auto">
                     <MonthCalendar
                         habit={habit}
                         logs={logs.filter(l => l.habitId === habit.id)}
@@ -166,6 +172,7 @@ const HabitDetailView = () => {
                             }
                         }}
                     />
+                    </div>
                 </div>
 
             </div>

@@ -18,8 +18,11 @@ export const calculateMonthlyCompliance = (habit: Habit, logs: HabitLog[], refer
     const monthLogs = logs.filter(l => isSameMonth(parseLocalDate(l.date), referenceDate));
 
     if (habit.frequency === 'daily') {
+        // Only days that already happened (and since the habit exists) count
+        const today = new Date();
+        const created = habit.createdAt ? parseLocalDate(habit.createdAt.slice(0, 10)) : monthStart;
         const days = eachDayOfInterval({ start: monthStart, end: monthEnd })
-            .filter(day => isActiveOn(habit, format(day, 'yyyy-MM-dd')));
+            .filter(day => day <= today && day >= created && isActiveOn(habit, format(day, 'yyyy-MM-dd')));
         if (days.length === 0) return 0;
         // Count days where target was met
         const successfulDays = days.reduce((count, day) => {

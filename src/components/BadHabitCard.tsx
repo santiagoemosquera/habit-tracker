@@ -58,7 +58,7 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 className={cn(
-                    "bg-white dark:bg-zinc-900 rounded-2xl p-5 border shadow-sm transition-shadow hover:shadow-md group",
+                    "relative bg-white dark:bg-zinc-900 rounded-2xl p-5 border shadow-sm transition-shadow hover:shadow-md group",
                     slipsOnDate > 0 ? "border-rose-200 bg-rose-50/30 dark:bg-rose-950/20 dark:border-rose-900" : "border-slate-200 dark:border-zinc-800",
                     !isToday && "ring-2 ring-rose-100 dark:ring-rose-900",
                     isDragOver && "ring-2 ring-rose-400"
@@ -68,22 +68,22 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
             >
                 <div className="flex justify-between items-start gap-3">
                     <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex items-start gap-2 mb-1">
                             <span
                                 draggable
                                 onDragStart={onDragStart}
                                 onDragEnd={onDragEnd}
-                                className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 dark:text-zinc-700 dark:hover:text-zinc-500 opacity-0 group-hover:opacity-100 transition-opacity -ml-1"
+                                className="absolute left-1 top-6 cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-500 dark:text-zinc-700 dark:hover:text-zinc-500 opacity-0 group-hover:opacity-100 touch:hidden transition-opacity"
                                 title="Arrastrar para reordenar"
                             >
                                 <GripVertical size={16} />
                             </span>
-                            <Skull size={16} className="text-rose-500 flex-shrink-0" />
-                            <h3 className="font-bold text-lg text-slate-800 dark:text-slate-100 truncate">{habit.name}</h3>
+                            <Skull size={16} className="text-rose-500 flex-shrink-0 mt-1.5" />
+                            <h3 className="font-bold text-lg leading-snug text-slate-800 dark:text-slate-100 break-words min-w-0">{habit.name}</h3>
                             <button
                                 onClick={() => setShowEditModal(true)}
-                                className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-opacity"
-                                title="Settings"
+                                className="opacity-0 group-hover:opacity-100 touch:opacity-100 p-1 text-slate-400 hover:text-indigo-600 transition-opacity"
+                                title="Editar"
                             >
                                 <Settings size={14} />
                             </button>
@@ -93,7 +93,7 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
                                         deleteHabit(habit.id);
                                     }
                                 }}
-                                className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-red-500 transition-opacity"
+                                className="opacity-0 group-hover:opacity-100 touch:opacity-100 p-1 text-slate-400 hover:text-red-500 transition-opacity"
                                 title="Eliminar hábito"
                             >
                                 <Trash2 size={14} />

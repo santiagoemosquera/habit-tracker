@@ -2,6 +2,9 @@
 
 @variant dark (&:where(.dark, .dark *));
 
+/* Touch screens have no hover: show hover-only controls there */
+@custom-variant touch (@media (hover: none));
+
 @theme {
   --color-zinc-950: #09090b;
 }

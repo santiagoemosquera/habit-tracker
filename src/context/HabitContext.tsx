@@ -1,7 +1,7 @@
 import React, { createContext, useContext, ReactNode, useState, useEffect, useRef, useMemo } from 'react';
 import { habitTags, normalizeTags } from '../game/rules';
 import { Habit, HabitLog, HabitStats } from '../types';
-import { calculateStreak } from '../utils/streakUtils';
+import { calculateLongestStreak, calculateStreak } from '../utils/streakUtils';
 import { api } from '../api/client';
 import { useGame } from './GameContext';
 
@@ -182,7 +182,7 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
 
         return {
             currentStreak: streak,
-            longestStreak: streak, // TODO: calculate historical max
+            longestStreak: Math.max(streak, calculateLongestStreak(habit, habitLogs)),
             totalCompletions: habitLogs.length,
             complianceRate: 0,
             lastCompletedDate: habitLogs.length > 0 ? habitLogs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0].date : null

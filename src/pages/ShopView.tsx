@@ -118,7 +118,7 @@ const ShopCard: React.FC<ShopCardProps> = ({ emoji, name, cost, note, gold, disa
             system ? "border-sky-200 dark:border-sky-900" : "border-slate-200 dark:border-zinc-800"
         )}>
             {(onEdit || onDelete) && (
-                <div className="absolute top-2 right-2 flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="absolute top-2 right-2 flex gap-0.5 opacity-0 group-hover:opacity-100 touch:opacity-100 transition-opacity">
                     {onEdit && <button onClick={onEdit} className="p-1.5 text-slate-400 hover:text-indigo-600" title="Editar"><Pencil size={13} /></button>}
                     {onDelete && <button onClick={onDelete} className="p-1.5 text-slate-400 hover:text-red-500" title="Quitar de la tienda"><Trash2 size={13} /></button>}
                 </div>
@@ -274,8 +274,11 @@ const ShopView: React.FC = () => {
             </section>
 
             {/* Price guide */}
-            <section className="rounded-2xl bg-slate-50 dark:bg-zinc-900/60 p-4">
-                <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">Guía de precios</h3>
+            <details open={rewards.length < 3} className="group/guide rounded-2xl bg-slate-50 dark:bg-zinc-900/60 p-4">
+                <summary className="text-sm font-bold text-slate-700 dark:text-slate-200 cursor-pointer select-none list-none flex items-center justify-between">
+                    ¿Cuánto debería costar un premio?
+                    <span className="text-xs font-medium text-slate-400 group-open/guide:hidden">Ver guía</span>
+                </summary>
                 <p className="text-xs text-slate-500 mt-1">
                     Un día normal deja ~60–100 🪙. Un premio mediano debería costar 2–3 días buenos; uno grande, 2–3 semanas.
                 </p>
@@ -288,7 +291,7 @@ const ShopView: React.FC = () => {
                         </div>
                     ))}
                 </div>
-            </section>
+            </details>
 
             {/* Purchase history */}
             {history.length > 0 && (

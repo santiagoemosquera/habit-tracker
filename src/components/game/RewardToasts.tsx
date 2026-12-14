@@ -9,7 +9,7 @@ const RewardToasts: React.FC = () => {
     const { toasts } = useGame();
 
     return (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 w-[calc(100%-2rem)] max-w-sm pointer-events-none">
+        <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 w-[calc(100%-2rem)] max-w-sm pointer-events-none">
             <AnimatePresence initial={false}>
                 {toasts.map(t => (
                     <motion.div

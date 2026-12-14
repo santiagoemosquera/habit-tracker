@@ -320,7 +320,7 @@ const QuestCard: React.FC<QuestCardProps> = ({ quest, goal, onChange, onRemove, 
                     </h3>
                     {quest.notes && <p className="text-sm text-slate-500 mt-1 whitespace-pre-line">{quest.notes}</p>}
                 </div>
-                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 touch:opacity-100 transition-opacity">
                     {!done && (
                         <button onClick={() => onEdit(quest)} className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg" title="Editar">
                             <Pencil size={14} />
@@ -354,7 +354,7 @@ const QuestCard: React.FC<QuestCardProps> = ({ quest, goal, onChange, onRemove, 
                                 {step.title}
                             </span>
                             {!done && (
-                                <button onClick={() => deleteStep(step.id)} className="opacity-0 group-hover/step:opacity-100 p-0.5 text-slate-300 hover:text-red-500">
+                                <button onClick={() => deleteStep(step.id)} className="opacity-0 group-hover/step:opacity-100 touch:opacity-100 p-0.5 text-slate-300 hover:text-red-500">
                                     <X size={14} />
                                 </button>
                             )}

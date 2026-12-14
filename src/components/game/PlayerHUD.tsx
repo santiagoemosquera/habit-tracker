@@ -1,47 +1,46 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Coins, Flame, Heart, Shield, Sparkles } from 'lucide-react';
+import { Coins, Flame, Heart, Shield } from 'lucide-react';
 import { useGame } from '../../context/GameContext';
 import { cn } from '../../utils/cn';
 import ProgressBar from './ProgressBar';
 
+/** Compact one-line status: level, XP, HP, gold and combo. Opens the character page. */
 const PlayerHUD: React.FC = () => {
     const { player, gameError } = useGame();
     const navigate = useNavigate();
 
     if (!player) {
         return (
-            <div className="mx-4 mt-4 h-[76px] rounded-2xl bg-slate-100 dark:bg-zinc-900/60 animate-pulse flex items-center justify-center text-xs text-slate-400">
+            <div className="mx-4 mt-4 h-12 rounded-2xl bg-slate-100 dark:bg-zinc-900/60 animate-pulse flex items-center justify-center text-xs text-slate-400">
                 {gameError}
             </div>
         );
     }
 
     const hpPct = player.hp / player.maxHp;
+    const inDebt = player.gold < 0;
 
     return (
         <button
             onClick={() => navigate('/personaje')}
-            className="mx-4 mt-4 w-[calc(100%-2rem)] text-left rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm hover:shadow-md transition-shadow p-3 flex items-center gap-3"
+            className="mx-4 mt-4 w-[calc(100%-2rem)] text-left rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm hover:shadow-md transition-shadow px-3 py-2 flex items-center gap-3"
             title="Ver personaje"
         >
-            {/* Level badge */}
-            <div className="relative flex-shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex flex-col items-center justify-center shadow-lg shadow-indigo-500/30">
-                <span className="text-[9px] font-bold uppercase leading-none opacity-80">Nv</span>
-                <span className="text-lg font-black leading-none">{player.level}</span>
+            <div className="flex-shrink-0 w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex flex-col items-center justify-center shadow-md shadow-indigo-500/30">
+                <span className="text-[8px] font-bold uppercase leading-none opacity-80">Nv</span>
+                <span className="text-base font-black leading-none">{player.level}</span>
             </div>
 
-            {/* Bars */}
-            <div className="flex-1 min-w-0 space-y-1.5">
-                <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{player.title}</span>
-                    <span className="text-[10px] font-medium text-slate-400 tabular-nums whitespace-nowrap">
-                        {player.xpIntoLevel}/{player.xpForNext} XP
-                    </span>
+            {/* XP and HP side by side on desktop, stacked on phones */}
+            <div className="flex-1 min-w-0 grid sm:grid-cols-2 gap-x-4 gap-y-1">
+                <div className="flex items-center gap-2 min-w-0" title={`${player.title}: ${player.xpIntoLevel}/${player.xpForNext} XP para el nivel ${player.level + 1}`}>
+                    <span className="text-[10px] font-black text-indigo-500 w-4">XP</span>
+                    <ProgressBar value={player.xpIntoLevel} max={player.xpForNext} className="h-1.5" barClassName="bg-gradient-to-r from-indigo-500 to-violet-500" />
+                    <span className="text-[10px] font-medium text-slate-400 tabular-nums whitespace-nowrap">{player.xpIntoLevel}/{player.xpForNext}</span>
                 </div>
-                <ProgressBar value={player.xpIntoLevel} max={player.xpForNext} barClassName="bg-gradient-to-r from-indigo-500 to-violet-500" />
-                <div className="flex items-center gap-2">
-                    <Heart size={12} className="text-rose-500 fill-rose-500 flex-shrink-0" />
+                <div className="flex items-center gap-2 min-w-0" title="Vida: los diarios sin hacer y las recaídas la bajan; en 0 perdés oro y el combo">
+                    <Heart size={12} className="text-rose-500 fill-rose-500 flex-shrink-0 w-4" />
                     <ProgressBar
                         value={player.hp}
                         max={player.maxHp}
@@ -52,32 +51,26 @@ const PlayerHUD: React.FC = () => {
                 </div>
             </div>
 
-            {/* Currency + combo */}
-            <div className="flex-shrink-0 flex flex-col items-end gap-1">
-                <span className={cn(
-                    "flex items-center gap-1 text-sm font-black tabular-nums",
-                    player.gold < 0 ? "text-red-500" : "text-amber-500"
-                )}>
+            <div className="flex-shrink-0 flex items-center gap-3 text-sm font-black tabular-nums">
+                <span
+                    className={cn("flex items-center gap-1", inDebt ? "text-red-500" : "text-amber-500")}
+                    title={inDebt
+                        ? 'Estás en deuda: no podés canjear premios hasta volver a positivo. Recuperás oro cumpliendo hábitos y misiones.'
+                        : 'Oro para canjear en la Tienda'}
+                >
                     <Coins size={14} /> {player.gold}
                 </span>
-                <span className="flex items-center gap-2 text-xs font-bold">
-                    {player.shields > 0 && (
-                        <span className="flex items-center gap-0.5 text-sky-500" title="Escudos de racha">
-                            <Shield size={12} className="fill-sky-500/30" />{player.shields}
-                        </span>
-                    )}
-                    <span
-                        className={cn("flex items-center gap-0.5", player.combo > 0 ? "text-orange-500" : "text-slate-400")}
-                        title={`Combo de ${player.combo} días: premios ×${player.comboMultiplier.toFixed(2)}`}
-                    >
-                        <Flame size={12} className={player.combo > 0 ? "fill-orange-500" : ""} />
-                        {player.combo}
-                        {player.combo > 0 && (
-                            <span className="flex items-center text-[10px] text-orange-400 ml-0.5">
-                                <Sparkles size={9} />×{player.comboMultiplier.toFixed(2)}
-                            </span>
-                        )}
+                {player.shields > 0 && (
+                    <span className="hidden sm:flex items-center gap-0.5 text-sky-500 text-xs" title="Escudos de racha">
+                        <Shield size={12} className="fill-sky-500/30" />{player.shields}
                     </span>
+                )}
+                <span
+                    className={cn("flex items-center gap-0.5 text-xs", player.combo > 0 ? "text-orange-500" : "text-slate-400")}
+                    title={`Combo de ${player.combo} días: premios ×${player.comboMultiplier.toFixed(2)}`}
+                >
+                    <Flame size={13} className={player.combo > 0 ? "fill-orange-500" : ""} />
+                    {player.combo}
                 </span>
             </div>
         </button>
