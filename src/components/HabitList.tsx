@@ -2,17 +2,21 @@ import React, { useEffect, useState } from 'react';
 import { useHabits } from '../context/HabitContext';
 import HabitCard from './HabitCard';
 import BadHabitCard from './BadHabitCard';
-import { Check, Edit2, Skull, Trash2, X } from 'lucide-react';
+import HabitTable from './HabitTable';
+import { Check, Edit2, LayoutGrid, Skull, Table2, Trash2, X } from 'lucide-react';
 import { habitTags } from '../game/rules';
 import { cn } from '../utils/cn';
 import type { Habit } from '../types';
 
 const NO_TAG = '__none__';
 const FILTER_KEY = 'habitTagFilter';
+const LAYOUT_KEY = 'habitLayout';
+type Layout = 'cards' | 'table';
 
 const HabitList: React.FC = () => {
     const { habits, allTags, renameTag, removeTag, reorderHabits } = useHabits();
     const [filter, setFilter] = useState<string | null>(() => localStorage.getItem(FILTER_KEY));
+    const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem(LAYOUT_KEY) === 'table' ? 'table' : 'cards'));
     const [renaming, setRenaming] = useState(false);
     const [renameValue, setRenameValue] = useState('');
     const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -28,6 +32,11 @@ const HabitList: React.FC = () => {
         else localStorage.removeItem(FILTER_KEY);
         setRenaming(false);
     }, [filter]);
+
+    const changeLayout = (next: Layout) => {
+        setLayout(next);
+        localStorage.setItem(LAYOUT_KEY, next);
+    };
 
     const byOrder = (a: Habit, b: Habit) => a.order - b.order;
     const goodHabits = habits.filter(h => !h.archived && h.kind !== 'bad').sort(byOrder);
@@ -112,6 +121,22 @@ const HabitList: React.FC = () => {
 
     return (
         <div className="space-y-6">
+            <div className="flex w-fit bg-slate-100 dark:bg-zinc-800 rounded-xl p-1">
+                {([['cards', 'Tarjetas', LayoutGrid], ['table', 'Tabla', Table2]] as const).map(([key, label, Icon]) => (
+                    <button
+                        key={key}
+                        onClick={() => changeLayout(key)}
+                        aria-pressed={layout === key}
+                        className={cn(
+                            "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-bold transition-colors",
+                            layout === key ? "bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        )}
+                    >
+                        <Icon size={16} /> {label}
+                    </button>
+                ))}
+            </div>
+
             {/* Tag filters */}
             {(allTags.length > 0 || untaggedCount > 0) && (
                 <div className="space-y-3">
@@ -162,7 +187,11 @@ const HabitList: React.FC = () => {
                 </div>
             )}
 
-            {visibleGood.length > 0 && (
+            {layout === 'table' && visibleGood.length + visibleBad.length > 0 && (
+                <HabitTable habits={[...visibleGood, ...visibleBad]} />
+            )}
+
+            {layout === 'cards' && visibleGood.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {visibleGood.map(habit => (
                         <HabitCard key={habit.id} habit={habit} {...dragProps(habit, goodHabits)} />
@@ -174,7 +203,7 @@ const HabitList: React.FC = () => {
                 <p className="text-center text-slate-400 py-10">No hay hábitos con este filtro.</p>
             )}
 
-            {visibleBad.length > 0 && (
+            {layout === 'cards' && visibleBad.length > 0 && (
                 <div>
                     <div className="flex items-center gap-2 mb-4 px-1">
                         <h3 className="text-xl font-bold text-rose-600 dark:text-rose-400 flex items-center gap-2">
