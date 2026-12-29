@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useHabits } from '../context/HabitContext';
 import { habitTags, isBadHabit } from '../game/rules';
-import { buildPeriods, dayCell, habitStart, periodCell, type Cell, type TableView, type Tone } from '../utils/habitTable';
+import { buildPeriods, dayCell, habitStart, periodCell, periodEdits, showsIn, type Cell, type TableView, type Tone } from '../utils/habitTable';
 import { cn } from '../utils/cn';
 import type { Habit } from '../types';
 
@@ -29,7 +29,7 @@ const segment = (active: boolean) => cn(
     active ? 'bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
 );
 
-/** A daily cell: yes/no habits toggle on click, amounts and relapses are typed in. */
+/** An editable cell: yes/no habits toggle on click, amounts and relapses are typed in. */
 const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: string; onSave: (value: number) => void }> = ({ habit, cell, value, label, onSave }) => {
     const [draft, setDraft] = useState<string | null>(null);
     const editing = useRef(false); // closing the input can also fire blur: save only once
@@ -82,12 +82,14 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
 };
 
 /** Spreadsheet view of the given habits: one row per period, one column per habit, grouped by first tag. */
-const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
+const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
     const { logs, toggleHabitCompletion } = useHabits();
     const [view, setView] = useState<TableView>('day');
     const [days, setDays] = useState(7);
     const today = new Date();
     const todayStr = format(today, 'yyyy-MM-dd');
+
+    const habits = useMemo(() => allHabits.filter(h => showsIn(h, view)), [allHabits, view]);
 
     const groups = useMemo(() => {
         const map = new Map<string, Habit[]>();
@@ -136,7 +138,9 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
                 )}
             </div>
 
-            <div className="overflow-x-auto rounded-xl border-t border-l border-slate-300 dark:border-zinc-700">
+            {columns.length === 0 ? (
+                <p className="text-center text-slate-500 py-10">No hay hábitos para esta vista con el filtro elegido.</p>
+            ) : <div className="overflow-x-auto rounded-xl border-t border-l border-slate-300 dark:border-zinc-700">
                 <table className="w-full text-sm border-separate border-spacing-0">
                     <thead>
                         <tr>
@@ -169,6 +173,15 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
                                         label={`${h.name}, ${p.label}`}
                                         onSave={v => toggleHabitCompletion(h.id, p.from, v)}
                                     />
+                                ) : h.frequency !== 'daily' && !isBadHabit(h) && (h.goal || 1) === 1 ? (
+                                    <EditableCell
+                                        key={h.id}
+                                        habit={h}
+                                        cell={periodCell(h, values.get(h.id)!, p, todayStr)}
+                                        value={[...values.get(h.id)!].reduce((sum, [d, v]) => (d >= p.from && d <= p.to ? sum + v : sum), 0)}
+                                        label={`${h.name}, ${p.label}`}
+                                        onSave={v => periodEdits(values.get(h.id)!, p, todayStr, v).forEach(e => toggleHabitCompletion(h.id, e.date, e.value))}
+                                    />
                                 ) : renderCell(h.id, periodCell(h, values.get(h.id)!, p, todayStr)))}
                             </tr>
                         ))}
@@ -182,12 +195,12 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
                         </tfoot>
                     )}
                 </table>
-            </div>
+            </div>}
 
             <p className="text-xs text-slate-500">
                 {view === 'day'
                     ? 'Tocá una celda para cambiarla. Verde: cumplido o sin recaídas. Amarillo: mínimo viable. Rojo: no cumplido o recaída. Gris: hoy, pendiente. En blanco: día libre o el hábito todavía no existía.'
-                    : 'Hábitos: días cumplidos sobre días que tocaban; verde desde 80%, amarillo desde 50%, rojo por debajo. Malos hábitos: recaídas; verde si no hubo, amarillo con 80% o más de días limpios.'}
+                    : 'Hábitos: días cumplidos sobre días que tocaban; verde desde 80%, amarillo desde 50%, rojo por debajo. Los hábitos semanales y mensuales se editan tocando su celda. Malos hábitos: recaídas; verde si no hubo, amarillo con 80% o más de días limpios.'}
             </p>
         </div>
     );

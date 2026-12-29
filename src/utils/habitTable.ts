@@ -1,4 +1,4 @@
-import { addDays, endOfMonth, endOfQuarter, endOfWeek, format, getQuarter, startOfMonth, startOfQuarter, startOfWeek, subDays, subMonths, subQuarters, subWeeks } from 'date-fns';
+import { addDays, differenceInCalendarDays, endOfMonth, endOfQuarter, endOfWeek, format, getQuarter, startOfMonth, startOfQuarter, startOfWeek, subDays, subMonths, subQuarters, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Habit } from '../types';
 import { COMBO_THRESHOLD, isActiveOn, isBadHabit, isLogSatisfied, logTier, unitLabel } from '../game/rules';
@@ -79,7 +79,6 @@ export function dayCell(habit: Habit, values: Map<string, number>, date: string,
     const tier = logTier(habit, value);
     if (tier === 'full') return { tone: 'good', text, title: 'Cumplido' };
     if (tier === 'minimum') return { tone: 'mid', text, title: 'Mínimo viable' };
-    if (habit.frequency !== 'daily') return value > 0 ? { tone: 'mid', text, title: 'Parcial' } : EMPTY;
     if (!isActiveOn(habit, date)) return { ...EMPTY, text: value > 0 ? text : '', title: 'Día libre' };
     if (date === today) return { tone: 'pending', text: value > 0 ? text : '·', title: 'Pendiente' };
     return { tone: 'bad', text, title: 'No cumplido' };
@@ -117,10 +116,31 @@ export function periodCell(habit: Habit, values: Map<string, number>, period: Pi
         return { tone: toneFor(done / due), text: `${done}/${due}`, sub: amount ?? `${pct}%`, title: `${done} de ${due} días (${pct}%)${amount ? ` · ${amount} en total` : ''}` };
     }
 
-    // "N times per week/month": the goal is prorated to the days covered
+    // "N times per week/month": judged against the goal of its own week/month, prorated over longer ranges
     const cycle = habit.frequency === 'weekly' ? 7 : 30.44;
-    const times = habit.metricType === 'boolean' ? logged : Math.floor(total / (habit.targetValue || 1));
-    const expected = Math.max(1, Math.round((habit.goal || 1) * days / cycle));
-    const unfinished = days < Math.floor(cycle) && times < expected;
-    return { tone: unfinished ? 'pending' : toneFor(times / expected), text: `${times}/${expected}`, sub: amount, title: `${times} de ${expected} veces` };
+    const goal = habit.goal || 1;
+    const own = differenceInCalendarDays(parse(period.to), parse(period.from)) + 1 <= Math.ceil(cycle);
+    const target = habit.targetValue || 1;
+    const times = habit.metricType === 'boolean' ? logged : Math.floor(total / target);
+    const expected = own ? goal : Math.max(1, Math.round(goal * days / cycle));
+    const title = `${times} de ${expected} ${expected === 1 ? 'vez' : 'veces'}`;
+    if (!own) return { tone: toneFor(times / expected), text: `${times}/${expected}`, title };
+
+    const text = amount !== undefined && goal === 1 ? amount : goal === 1 ? (times ? '✓' : '✗') : `${times}/${goal}`;
+    if (times >= goal) return { tone: 'good', text, title: 'Cumplido' };
+    // Still time left, or the habit started halfway through
+    if (period.to >= today || from > period.from) return { tone: 'pending', text: total > 0 ? text : '·', title: 'Pendiente' };
+    const ratio = habit.metricType === 'boolean' ? times / goal : total / (target * goal);
+    return { tone: ratio >= 0.5 ? 'mid' : 'bad', text, title: 'No cumplido' };
+}
+
+/** Weekly habits only show in the weekly view and monthly ones in the monthly view; daily ones show everywhere. */
+export const showsIn = (habit: Habit, view: TableView) =>
+    isBadHabit(habit) || habit.frequency === 'daily' || habit.frequency === (view === 'week' ? 'weekly' : view === 'month' ? 'monthly' : null);
+
+/** Log writes that leave `value` as the period's total: all of it on one day (the last logged one, else the latest possible). */
+export function periodEdits(values: Map<string, number>, period: Pick<Period, 'from' | 'to'>, today: string, value: number) {
+    const dates = [...values.keys()].filter(d => d >= period.from && d <= period.to).sort();
+    const day = dates.pop() ?? minStr(period.to, today);
+    return [...dates.map(date => ({ date, value: 0 })), { date: day, value }];
 }
