@@ -3,7 +3,7 @@ import { es } from 'date-fns/locale';
 import type { Habit } from '../types';
 import { COMBO_THRESHOLD, isActiveOn, isBadHabit, isLogSatisfied, logTier, unitLabel } from '../game/rules';
 
-export type TableView = 'day' | 'week' | 'month' | 'quarter' | 'q';
+export type TableView = 'day' | 'week' | 'month' | 'quarter';
 export type Tone = 'good' | 'mid' | 'bad' | 'pending' | 'empty';
 
 export interface Cell { tone: Tone; text: string; sub?: string; title: string }
@@ -23,8 +23,8 @@ const rangeLabel = (from: Date, to: Date) => format(from, 'M') === format(to, 'M
 const dayPeriod = (d: Date): Period => ({ key: iso(d), label: format(d, 'EEE d/M', { locale: es }), from: iso(d), to: iso(d) });
 
 /** Rows for a view, oldest first. Periods that end before `first` (oldest data) or start after today are left out. */
-export function buildPeriods(view: TableView, opts: { today: Date; days: number; quarterStart: Date; first: string }): Period[] {
-    const { today, days, quarterStart, first } = opts;
+export function buildPeriods(view: TableView, opts: { today: Date; days: number; first: string }): Period[] {
+    const { today, days, first } = opts;
     const back = (n: number) => Array.from({ length: n }, (_, i) => n - 1 - i);
     let rows: Period[];
 
@@ -39,20 +39,11 @@ export function buildPeriods(view: TableView, opts: { today: Date; days: number;
             const s = startOfMonth(subMonths(today, i));
             return { key: iso(s), label: format(s, 'MMM yyyy', { locale: es }), from: iso(s), to: iso(endOfMonth(s)) };
         });
-    } else if (view === 'quarter') {
+    } else {
         rows = back(8).map(i => {
             const s = startOfQuarter(subQuarters(today, i));
             return { key: iso(s), label: `Q${getQuarter(s)} ${format(s, 'yyyy')}`, from: iso(s), to: iso(endOfQuarter(s)) };
         });
-    } else {
-        // Weeks of one quarter, clipped to its edges
-        const end = endOfQuarter(quarterStart);
-        rows = [];
-        for (let s = quarterStart; s <= end; s = addDays(endOfWeek(s, WEEK), 1)) {
-            const from = parse(iso(s));
-            const to = parse(minStr(iso(endOfWeek(s, WEEK)), iso(end)));
-            rows.push({ key: iso(from), label: rangeLabel(from, to), from: iso(from), to: iso(to) });
-        }
     }
     return rows.filter(p => p.to >= first && p.from <= iso(today));
 }

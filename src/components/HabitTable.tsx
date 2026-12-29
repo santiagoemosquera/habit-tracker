@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { addQuarters, format, getQuarter, startOfQuarter } from 'date-fns';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { format } from 'date-fns';
 import { useHabits } from '../context/HabitContext';
 import { habitTags, isBadHabit } from '../game/rules';
 import { buildPeriods, dayCell, habitStart, periodCell, type Cell, type TableView, type Tone } from '../utils/habitTable';
@@ -13,7 +12,6 @@ const VIEWS: { key: TableView; label: string }[] = [
     { key: 'week', label: 'Semanal' },
     { key: 'month', label: 'Mensual' },
     { key: 'quarter', label: 'Trimestral' },
-    { key: 'q', label: 'Q' },
 ];
 const DAY_OPTIONS = [7, 14, 21, 30];
 
@@ -31,14 +29,65 @@ const segment = (active: boolean) => cn(
     active ? 'bg-white dark:bg-zinc-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
 );
 
+/** A daily cell: yes/no habits toggle on click, amounts and relapses are typed in. */
+const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: string; onSave: (value: number) => void }> = ({ habit, cell, value, label, onSave }) => {
+    const [draft, setDraft] = useState<string | null>(null);
+    const editing = useRef(false); // closing the input can also fire blur: save only once
+    const toggles = habit.metricType === 'boolean' && !isBadHabit(habit);
+
+    const close = (save: boolean) => {
+        if (!editing.current) return;
+        editing.current = false;
+        const next = Math.round(Number(draft || 0));
+        if (save && Number.isFinite(next) && next >= 0 && next !== value) onSave(next);
+        setDraft(null);
+    };
+
+    return (
+        <td className={cn('p-0 text-center font-bold tabular-nums whitespace-nowrap', BORDER, TONES[cell.tone])}>
+            {draft === null ? (
+                <button
+                    title={`${cell.title} · tocá para cambiar`}
+                    aria-label={`${label}: ${cell.title}`}
+                    onClick={() => {
+                        if (toggles) return onSave(value >= 1 ? 0 : 1);
+                        editing.current = true;
+                        setDraft(value > 0 ? String(value) : '');
+                    }}
+                    className="block w-full min-h-9 px-2 py-1.5 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500"
+                >
+                    {cell.text || '\u00a0'}
+                </button>
+            ) : (
+                <input
+                    autoFocus
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    step={1}
+                    value={draft}
+                    placeholder="0"
+                    aria-label={label}
+                    onChange={e => setDraft(e.target.value)}
+                    onBlur={() => close(true)}
+                    onKeyDown={e => {
+                        if (e.key === 'Enter') close(true);
+                        if (e.key === 'Escape') close(false);
+                    }}
+                    className="w-20 h-9 text-center text-base sm:text-sm font-bold bg-white dark:bg-zinc-950 text-slate-900 dark:text-white outline-2 -outline-offset-2 outline-indigo-500"
+                />
+            )}
+        </td>
+    );
+};
+
 /** Spreadsheet view of the given habits: one row per period, one column per habit, grouped by first tag. */
 const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
-    const { logs } = useHabits();
+    const { logs, toggleHabitCompletion } = useHabits();
     const [view, setView] = useState<TableView>('day');
     const [days, setDays] = useState(7);
     const today = new Date();
     const todayStr = format(today, 'yyyy-MM-dd');
-    const [quarterStart, setQuarterStart] = useState(() => startOfQuarter(today));
 
     const groups = useMemo(() => {
         const map = new Map<string, Habit[]>();
@@ -60,7 +109,7 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
         const start = habitStart(h, values.get(h.id)!);
         return start < min ? start : min;
     }, todayStr);
-    const periods = buildPeriods(view, { today, days, quarterStart, first });
+    const periods = buildPeriods(view, { today, days, first });
 
     const renderCell = (key: string, cell: Cell) => (
         <td key={key} title={cell.title} className={cn('px-2 py-1.5 text-center font-bold tabular-nums whitespace-nowrap', BORDER, TONES[cell.tone])}>
@@ -68,9 +117,6 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
             {cell.sub && <span className="block text-[11px] font-medium opacity-75">{cell.sub}</span>}
         </td>
     );
-
-    const canGoBack = format(quarterStart, 'yyyy-MM-dd') > first;
-    const canGoForward = quarterStart < startOfQuarter(today);
 
     return (
         <div className="space-y-3">
@@ -86,15 +132,6 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
                             <button key={n} onClick={() => setDays(n)} aria-pressed={days === n} className={segment(days === n)}>{n}</button>
                         ))}
                         <span className="px-2 text-sm text-slate-500">días</span>
-                    </div>
-                )}
-                {view === 'q' && (
-                    <div className="flex items-center gap-1">
-                        <button disabled={!canGoBack} onClick={() => setQuarterStart(q => addQuarters(q, -1))} aria-label="Trimestre anterior"
-                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-30"><ChevronLeft size={18} /></button>
-                        <span className="font-bold text-slate-800 dark:text-slate-100 tabular-nums">Q{getQuarter(quarterStart)} {format(quarterStart, 'yyyy')}</span>
-                        <button disabled={!canGoForward} onClick={() => setQuarterStart(q => addQuarters(q, 1))} aria-label="Trimestre siguiente"
-                            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800 disabled:opacity-30"><ChevronRight size={18} /></button>
                     </div>
                 )}
             </div>
@@ -123,9 +160,16 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
                             <tr key={p.key}>
                                 <th scope="row" className={cn('sticky left-0 z-10 px-3 py-1.5 text-left font-medium whitespace-nowrap bg-white dark:bg-zinc-900 text-slate-700 dark:text-slate-200', BORDER,
                                     p.from <= todayStr && p.to >= todayStr && 'font-black')}>{p.label}</th>
-                                {columns.map(h => renderCell(h.id, view === 'day'
-                                    ? dayCell(h, values.get(h.id)!, p.from, todayStr)
-                                    : periodCell(h, values.get(h.id)!, p, todayStr)))}
+                                {columns.map(h => view === 'day' ? (
+                                    <EditableCell
+                                        key={h.id}
+                                        habit={h}
+                                        cell={dayCell(h, values.get(h.id)!, p.from, todayStr)}
+                                        value={values.get(h.id)!.get(p.from) ?? 0}
+                                        label={`${h.name}, ${p.label}`}
+                                        onSave={v => toggleHabitCompletion(h.id, p.from, v)}
+                                    />
+                                ) : renderCell(h.id, periodCell(h, values.get(h.id)!, p, todayStr)))}
                             </tr>
                         ))}
                     </tbody>
@@ -142,7 +186,7 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits }) => {
 
             <p className="text-xs text-slate-500">
                 {view === 'day'
-                    ? 'Verde: cumplido o sin recaídas. Amarillo: mínimo viable. Rojo: no cumplido o recaída. Gris: hoy, pendiente. En blanco: día libre o el hábito todavía no existía.'
+                    ? 'Tocá una celda para cambiarla. Verde: cumplido o sin recaídas. Amarillo: mínimo viable. Rojo: no cumplido o recaída. Gris: hoy, pendiente. En blanco: día libre o el hábito todavía no existía.'
                     : 'Hábitos: días cumplidos sobre días que tocaban; verde desde 80%, amarillo desde 50%, rojo por debajo. Malos hábitos: recaídas; verde si no hubo, amarillo con 80% o más de días limpios.'}
             </p>
         </div>

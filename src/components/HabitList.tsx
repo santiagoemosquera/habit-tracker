@@ -10,13 +10,13 @@ import type { Habit } from '../types';
 
 const NO_TAG = '__none__';
 const FILTER_KEY = 'habitTagFilter';
-const LAYOUT_KEY = 'habitLayout';
+const LAYOUT_KEY = 'habitLayoutV2'; // V2: the table became the default
 type Layout = 'cards' | 'table';
 
 const HabitList: React.FC = () => {
     const { habits, allTags, renameTag, removeTag, reorderHabits } = useHabits();
     const [filter, setFilter] = useState<string | null>(() => localStorage.getItem(FILTER_KEY));
-    const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem(LAYOUT_KEY) === 'table' ? 'table' : 'cards'));
+    const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem(LAYOUT_KEY) === 'cards' ? 'cards' : 'table'));
     const [renaming, setRenaming] = useState(false);
     const [renameValue, setRenameValue] = useState('');
     const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -122,7 +122,7 @@ const HabitList: React.FC = () => {
     return (
         <div className="space-y-6">
             <div className="flex w-fit bg-slate-100 dark:bg-zinc-800 rounded-xl p-1">
-                {([['cards', 'Tarjetas', LayoutGrid], ['table', 'Tabla', Table2]] as const).map(([key, label, Icon]) => (
+                {([['table', 'Tabla', Table2], ['cards', 'Tarjetas', LayoutGrid]] as const).map(([key, label, Icon]) => (
                     <button
                         key={key}
                         onClick={() => changeLayout(key)}
