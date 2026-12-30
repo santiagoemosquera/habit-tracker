@@ -11,7 +11,7 @@ import MonthCalendar from './CalendarView';
 import AddHabitModal from './AddHabitModal';
 import DeltaChips from './game/DeltaChips';
 import { useGame } from '../context/GameContext';
-import { describeHabit, expectedHabitReward, unitLabel, habitTags, isActiveOn, logTier, minimumOf } from '../game/rules';
+import { amountText, isDuration, parseAmount, describeHabit, expectedHabitReward, unitLabel, habitTags, isActiveOn, logTier, minimumOf } from '../game/rules';
 import { TagChips } from './TagChips';
 
 interface HabitCardProps {
@@ -44,6 +44,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
     const displayedVal = logForDate ? logForDate.value : 0;
     const tier = logTier(habit, displayedVal);
     const minimum = minimumOf(habit);
+    const step = isDuration(habit.unit) ? 15 : 1;
 
     // Reward shown on the card: what the current value is worth, or the target reward if not reached yet
     const shownReward = expectedHabitReward(
@@ -62,13 +63,13 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
 
     const handleIncrement = (e: React.MouseEvent) => {
         e.stopPropagation();
-        const newVal = displayedVal + 1;
+        const newVal = displayedVal + step;
         toggleHabitCompletion(habit.id, selectedDateStr, newVal);
     };
 
     const handleDecrement = (e: React.MouseEvent) => {
         e.stopPropagation();
-        const newVal = Math.max(0, displayedVal - 1);
+        const newVal = Math.max(0, displayedVal - step);
         if (newVal === 0) {
             toggleHabitCompletion(habit.id, selectedDateStr, 0);
         } else {
@@ -81,20 +82,20 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
     // Local state for input to allow smooth typing
     // We update it when displayedVal changes (external sync)
     // But we don't automatically sync it BACK until blur/enter
-    const [inputValue, setInputValue] = useState(displayedVal.toString());
+    const [inputValue, setInputValue] = useState(amountText(displayedVal, habit.unit));
 
     // Update local input if displayedVal changes externally (e.g. +/- buttons)
     React.useEffect(() => {
-        setInputValue(displayedVal.toString());
-    }, [displayedVal]);
+        setInputValue(amountText(displayedVal, habit.unit));
+    }, [displayedVal, habit.unit]);
 
     const handleInputBlur = () => {
-        let val = parseInt(inputValue);
-        if (isNaN(val) || val < 0) val = 0;
+        // Text that can't be read leaves the value as it was
+        const val = parseAmount(inputValue, habit.unit) ?? displayedVal;
         if (val !== displayedVal) {
             toggleHabitCompletion(habit.id, selectedDateStr, val);
         }
-        setInputValue(val.toString());
+        setInputValue(amountText(val, habit.unit));
     };
 
     const handleInputKeyDown = (e: React.KeyboardEvent) => {
@@ -218,14 +219,15 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                             <div className="flex items-center gap-4">
                                 <div className="flex items-baseline gap-1">
                                     <input
-                                        type="number"
+                                        type={isDuration(habit.unit) ? 'text' : 'number'}
+                                        inputMode="numeric"
                                         value={inputValue}
                                         onChange={(e) => setInputValue(e.target.value)}
                                         onBlur={handleInputBlur}
                                         onKeyDown={handleInputKeyDown}
                                         className="font-bold text-xl text-slate-800 dark:text-slate-100 w-16 text-center bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none transition-colors"
                                     />
-                                    <span className="text-xs text-slate-500 dark:text-slate-400">/ {habit.targetValue} {unitLabel(habit.unit)}</span>
+                                    <span className="text-xs text-slate-500 dark:text-slate-400">/ {amountText(habit.targetValue, habit.unit)} {isDuration(habit.unit) ? 'h' : unitLabel(habit.unit)}</span>
                                 </div>
                             </div>
 
@@ -248,7 +250,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                                     <div
                                         className="absolute top-0 h-full w-0.5 bg-amber-500/70"
                                         style={{ left: `${(minimum / habit.targetValue) * 100}%` }}
-                                        title={`Mínimo viable: ${minimum} ${habit.unit ?? ''}`}
+                                        title={`Mínimo viable: ${amountText(minimum, habit.unit)} ${isDuration(habit.unit) ? 'h' : unitLabel(habit.unit)}`}
                                     />
                                 )}
                             </div>

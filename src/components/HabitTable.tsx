@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useHabits } from '../context/HabitContext';
-import { habitTags, isBadHabit } from '../game/rules';
+import { amountText, habitTags, isBadHabit, isDuration, parseAmount } from '../game/rules';
 import { buildPeriods, dayCell, habitStart, periodCell, periodEdits, showsIn, type Cell, type TableView, type Tone } from '../utils/habitTable';
 import { cn } from '../utils/cn';
 import type { Habit } from '../types';
@@ -38,10 +38,12 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
     const close = (save: boolean) => {
         if (!editing.current) return;
         editing.current = false;
-        const next = Math.round(Number(draft || 0));
-        if (save && Number.isFinite(next) && next >= 0 && next !== value) onSave(next);
+        const next = parseAmount(draft ?? '', habit.unit);
+        if (save && next !== null && next !== value) onSave(next);
         setDraft(null);
     };
+
+    const invalid = draft !== null && parseAmount(draft, habit.unit) === null;
 
     return (
         <td className={cn('p-0 text-center font-bold tabular-nums whitespace-nowrap', BORDER, TONES[cell.tone])}>
@@ -52,7 +54,7 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
                     onClick={() => {
                         if (toggles) return onSave(value >= 1 ? 0 : 1);
                         editing.current = true;
-                        setDraft(value > 0 ? String(value) : '');
+                        setDraft(value > 0 ? amountText(value, habit.unit) : '');
                     }}
                     className="block w-full min-h-9 px-2 py-1.5 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500"
                 >
@@ -61,20 +63,21 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
             ) : (
                 <input
                     autoFocus
-                    type="number"
+                    type={isDuration(habit.unit) ? 'text' : 'number'}
                     inputMode="numeric"
                     min={0}
                     step={1}
                     value={draft}
-                    placeholder="0"
+                    placeholder={isDuration(habit.unit) ? '7:30' : '0'}
+                    aria-invalid={invalid}
                     aria-label={label}
                     onChange={e => setDraft(e.target.value)}
                     onBlur={() => close(true)}
                     onKeyDown={e => {
-                        if (e.key === 'Enter') close(true);
+                        if (e.key === 'Enter' && !invalid) close(true);
                         if (e.key === 'Escape') close(false);
                     }}
-                    className="w-20 h-9 text-center text-base sm:text-sm font-bold bg-white dark:bg-zinc-950 text-slate-900 dark:text-white outline-2 -outline-offset-2 outline-indigo-500"
+                    className={cn("w-20 h-9 text-center text-base sm:text-sm font-bold bg-white dark:bg-zinc-950 text-slate-900 dark:text-white outline-2 -outline-offset-2", invalid ? "outline-red-600" : "outline-indigo-500")}
                 />
             )}
         </td>

@@ -1,7 +1,7 @@
 import { addDays, differenceInCalendarDays, endOfMonth, endOfQuarter, endOfWeek, format, getQuarter, startOfMonth, startOfQuarter, startOfWeek, subDays, subMonths, subQuarters, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Habit } from '../types';
-import { COMBO_THRESHOLD, isActiveOn, isBadHabit, isLogSatisfied, logTier, unitLabel } from '../game/rules';
+import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isLogSatisfied, logTier, unitLabel } from '../game/rules';
 
 export type TableView = 'day' | 'week' | 'month' | 'quarter';
 export type Tone = 'good' | 'mid' | 'bad' | 'pending' | 'empty';
@@ -56,6 +56,7 @@ export function habitStart(habit: Habit, values: Map<string, number>): string {
 }
 
 export function formatAmount(value: number, unit?: string | null): string {
+    if (isDuration(unit)) return amountText(value, unit);
     const u = unitLabel(unit);
     if (u !== 'min' || value < 60) return `${value} ${u}`.trim();
     const m = value % 60;
@@ -113,7 +114,9 @@ export function periodCell(habit: Habit, values: Map<string, number>, period: Pi
     if (habit.frequency === 'daily') {
         if (due === 0) return { tone: 'pending', text: '·', sub: amount, title: 'Pendiente' };
         const pct = Math.round((done / due) * 100);
-        return { tone: toneFor(done / due), text: `${done}/${due}`, sub: amount ?? `${pct}%`, title: `${done} de ${due} días (${pct}%)${amount ? ` · ${amount} en total` : ''}` };
+        // For hours (sleep, work) the daily average says more than the sum
+        const average = isDuration(habit.unit) && logged > 0 ? `prom. ${amountText(Math.round(total / logged), habit.unit)}` : undefined;
+        return { tone: toneFor(done / due), text: `${done}/${due}`, sub: average ?? amount ?? `${pct}%`, title: `${done} de ${due} días (${pct}%)${amount ? ` · ${amount} en total` : ''}` };
     }
 
     // "N times per week/month": judged against the goal of its own week/month, prorated over longer ranges

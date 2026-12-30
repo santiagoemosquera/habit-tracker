@@ -244,9 +244,32 @@ const UNIT_ES: Record<string, string> = {
 /** Short Spanish label for a habit unit ("minutes" → "min"). */
 export const unitLabel = (unit?: string | null) => (unit ? UNIT_ES[unit.trim().toLowerCase()] ?? unit : '');
 
+/** Unit of habits measured in hours and minutes: values are stored as minutes, shown and typed as "7:30". */
+export const DURATION_UNIT = 'h:mm';
+export const isDuration = (unit?: string | null) => unit === DURATION_UNIT;
+
+/** Editable text of a value: 450 → "7:30" for durations, plain number otherwise. */
+export const amountText = (value: number, unit?: string | null) =>
+    isDuration(unit) ? `${Math.floor(value / 60)}:${String(Math.round(value % 60)).padStart(2, '0')}` : String(value);
+
+/** Reads what was typed: "7:30", "7.30", "730" or "7" (hours) for durations. Empty is 0; null if not understood. */
+export function parseAmount(text: string, unit?: string | null): number | null {
+    const t = text.trim();
+    if (t === '') return 0;
+    if (!isDuration(unit)) {
+        const n = Math.round(Number(t.replace(',', '.')));
+        return Number.isFinite(n) && n >= 0 ? n : null;
+    }
+    const m = t.match(/^(\d{1,2})(?:\s*[:.,h]?\s*(\d{2})\s*m?)?h?$/i);
+    if (!m) return null;
+    const total = Number(m[1]) * 60 + Number(m[2] ?? 0);
+    return Number(m[2] ?? 0) < 60 && total <= 24 * 60 ? total : null;
+}
+
 /** "Lun–Vie · 15 min", "Todos los días", "3 veces por semana". */
 export function describeHabit(habit: Pick<GameHabit, 'frequency' | 'metricType' | 'targetValue' | 'goal' | 'activeDays'> & { unit?: string | null }) {
-    const target = habit.metricType === 'boolean' ? '' : `${habit.targetValue} ${unitLabel(habit.unit)}`.trim();
+    const target = habit.metricType === 'boolean' ? ''
+        : isDuration(habit.unit) ? `${amountText(habit.targetValue, habit.unit)} h` : `${habit.targetValue} ${unitLabel(habit.unit)}`.trim();
     if (habit.frequency === 'daily') {
         const days = describeActiveDays(habit.activeDays);
         return target ? `${days} · ${target}` : days;

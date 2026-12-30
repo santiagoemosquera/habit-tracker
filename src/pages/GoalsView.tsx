@@ -9,7 +9,7 @@ import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } f
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import { useHabits } from '../context/HabitContext';
-import { ATTRIBUTES, ATTRIBUTE_KEYS, average, yearElapsed } from '../game/rules';
+import { ATTRIBUTES, ATTRIBUTE_KEYS, average, isDuration, yearElapsed } from '../game/rules';
 import type { Attribute, Goal, GoalMetric, GoalMetricInput, GoalMetricKind, HabitMetricMode } from '../types/game';
 import { parseLocalDate } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
@@ -78,6 +78,9 @@ const PaceBadge: React.FC<{ goal: Goal }> = ({ goal }) => {
         </span>
     );
 };
+
+/** Durations are totalled in minutes. */
+const unitName = (unit?: string | null) => (isDuration(unit) ? 'minutos' : unit);
 
 /** What it takes from now on to reach a numeric target by the end of the year. */
 function neededPace(metric: GoalMetric, year: number) {
@@ -206,7 +209,7 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
     const habit = goodHabits.find(h => h.id === habitId);
     const numericHabit = habit && habit.metricType !== 'boolean';
     const mode: HabitMetricMode = numericHabit ? habitMode : 'days';
-    const habitUnit = mode === 'days' ? 'días' : habit?.unit || 'unidades';
+    const habitUnit = mode === 'days' ? 'días' : unitName(habit?.unit) || 'unidades';
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -262,7 +265,7 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
                         <select value={mode} onChange={e => setHabitMode(e.target.value as HabitMetricMode)} disabled={!numericHabit}
                             className={cn(inputCls, "mt-1 font-normal")}>
                             <option value="days">Días cumplidos</option>
-                            {numericHabit && <option value="sum">Total de {habit?.unit || 'unidades'}</option>}
+                            {numericHabit && <option value="sum">Total de {unitName(habit?.unit) || 'unidades'}</option>}
                         </select>
                     </label>
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400">
@@ -274,7 +277,7 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
                         Nombre (opcional)
                         <input value={label} onChange={e => setLabel(e.target.value)} placeholder={habit?.name} className={cn(inputCls, "mt-1 font-normal")} />
                     </label>
-                    {mode === 'sum' && /min/i.test(habit?.unit ?? '') && Number(targetValue) > 0 && (
+                    {mode === 'sum' && /min/i.test(unitName(habit?.unit) ?? '') && Number(targetValue) > 0 && (
                         <p className="sm:col-span-2 text-xs text-slate-500">≈ {fmtNum(Number(targetValue) / 60)} horas en el año · {fmtNum(Number(targetValue) / 365)} min por día</p>
                     )}
                 </div>

@@ -8,7 +8,7 @@ import MonthCalendar from '../components/CalendarView';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { getWeeklyStats, getMonthlyStats, getYearlyStats } from '../utils/chartUtils';
 import { calculateMonthlyCompliance } from '../utils/statsUtils';
-import { describeHabit } from '../game/rules';
+import { amountText, describeHabit, unitLabel, isDuration } from '../game/rules';
 
 type Tab = 'week' | 'month' | 'year';
 
@@ -136,6 +136,7 @@ const HabitDetailView = () => {
                                 />
                                 <Tooltip
                                     cursor={{ fill: 'transparent' }}
+                                    formatter={(v) => [isDuration(habit.unit) ? `${amountText(Number(v), habit.unit)} h` : `${v} ${unitLabel(habit.unit)}`.trim(), 'Total']}
                                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                                 />
                                 <Bar

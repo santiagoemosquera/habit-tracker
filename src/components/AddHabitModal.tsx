@@ -6,6 +6,7 @@ import { cn } from '../utils/cn';
 import type { Attribute, HabitKind } from '../types/game';
 import {
     ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, attributeForTags, habitTags, toAttribute, parseActiveDays, resolveHabitValues,
+    DURATION_UNIT, amountText, isDuration, parseAmount,
 } from '../game/rules';
 import { TagInput } from './TagChips';
 
@@ -28,7 +29,11 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
     const [goal, setGoal] = useState<number>(initialHabit?.goal || 1);
     const [targetValue, setTargetValue] = useState<number>(initialHabit?.targetValue || 1);
     const [unit, setUnit] = useState(initialHabit?.unit || '');
-    const [minValue, setMinValue] = useState(initialHabit?.minValue?.toString() ?? '');
+    const duration = metricType === 'numeric' && isDuration(unit);
+    const [targetText, setTargetText] = useState(amountText(initialHabit?.targetValue || 1, initialHabit?.unit)); // what is typed for a duration target
+    const targetInvalid = duration && !parseAmount(targetText, unit);
+    const shown = (value: number) => (duration ? `${amountText(value, unit)} h` : `${value} ${unit}`.trim());
+    const [minValue, setMinValue] = useState(initialHabit?.minValue ? amountText(initialHabit.minValue, initialHabit.unit) : '');
     const [tags, setTags] = useState<string[]>(initialHabit ? habitTags(initialHabit) : []);
 
     // Game settings
@@ -54,6 +59,18 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
     };
     const activeDaysStr = activeDays ? [...activeDays].sort().join(',') : null;
 
+    const changeMetric = (next: string) => {
+        const toDuration = next === 'duration';
+        if (toDuration !== duration) {
+            const value = toDuration ? 60 : 1;
+            setUnit(toDuration ? DURATION_UNIT : '');
+            setTargetValue(value);
+            setTargetText(amountText(value, DURATION_UNIT));
+            setMinValue('');
+        }
+        setMetricType(next === 'boolean' ? 'boolean' : 'numeric');
+    };
+
     const isBad = kind === 'bad';
     const presets: Record<string, { label: string; xp?: number; gold: number; hp: number; hint: string }> =
         isBad ? BAD_PRESETS : GOOD_PRESETS;
@@ -76,14 +93,14 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
     });
     const presetValues = presets[difficulty];
     const parsedMin = (() => {
-        const n = parseInt(minValue);
-        return isNaN(n) || n <= 0 || n >= targetValue ? null : n;
+        const n = parseAmount(minValue, unit);
+        return n === null || n <= 0 || n >= targetValue ? null : n;
     })();
     const autoAttribute = ATTRIBUTES[attributeForTags(tags)];
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!name.trim()) return;
+        if (!name.trim() || (!isBad && targetInvalid)) return;
 
         const habitData = {
             name,
@@ -192,12 +209,13 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         <div>
                             <label className="block text-sm font-bold text-slate-700 mb-2">¿Cómo lo medís?</label>
                             <select
-                                value={metricType}
-                                onChange={(e) => setMetricType(e.target.value as MetricType)}
+                                value={duration ? 'duration' : metricType}
+                                onChange={(e) => changeMetric(e.target.value)}
                                 className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all appearance-none"
                             >
                                 <option value="boolean">Sí / No</option>
                                 <option value="numeric">Cantidad</option>
+                                <option value="duration">Horas y minutos (7:30)</option>
                             </select>
                         </div>
                     </div>
@@ -258,7 +276,26 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                             {metricType === 'numeric' && (
                                 <div>
                                     <label className="block text-sm font-medium text-slate-600 mb-2">Objetivo por día</label>
-                                    <div className="flex gap-3">
+                                    {duration ? (
+                                        <>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={targetText}
+                                                onChange={e => {
+                                                    setTargetText(e.target.value);
+                                                    const n = parseAmount(e.target.value, unit);
+                                                    if (n) setTargetValue(n);
+                                                }}
+                                                aria-label="Objetivo en horas y minutos"
+                                                aria-invalid={targetInvalid}
+                                                className="w-32 px-3 py-2 rounded-lg border border-slate-200"
+                                                placeholder="7:30"
+                                            />
+                                            <span className="ml-2 text-sm text-slate-500">horas:minutos</span>
+                                            {targetInvalid && <p className="mt-1 text-xs text-red-500">Escribilo como 7:30 (hasta 24:00).</p>}
+                                        </>
+                                    ) : <div className="flex gap-3">
                                         <div className="flex-1">
                                             <input
                                                 type="number"
@@ -278,27 +315,28 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                                                 placeholder="Unidad (ej. páginas, min)"
                                             />
                                         </div>
-                                    </div>
+                                    </div>}
                                     <label className="block text-sm font-medium text-slate-600 mt-4 mb-2">
                                         Mínimo viable <span className="text-slate-400 font-normal">(opcional)</span>
                                     </label>
                                     <input
-                                        type="number"
+                                        type={duration ? 'text' : 'number'}
+                                        inputMode="numeric"
                                         min="1"
                                         value={minValue}
                                         onChange={e => setMinValue(e.target.value)}
                                         className="w-32 px-3 py-2 rounded-lg border border-slate-200"
-                                        placeholder={`ej. ${Math.max(1, Math.round(targetValue / 3))}`}
+                                        placeholder={`ej. ${amountText(Math.max(1, Math.round(targetValue / 3)), unit)}`}
                                     />
                                     {minValue !== '' && parsedMin === null && (
-                                        <p className="mt-1 text-xs text-red-500">Tiene que ser menor que el objetivo ({targetValue}).</p>
+                                        <p className="mt-1 text-xs text-red-500">Tiene que ser menor que el objetivo ({shown(targetValue)}).</p>
                                     )}
                                     <ul className="mt-2 text-xs text-slate-500 space-y-0.5">
                                         {parsedMin !== null && (
-                                            <li>🟡 Desde {parsedMin} {unit}: no perdés vida ni racha (sin recompensa)</li>
+                                            <li>🟡 Desde {shown(parsedMin)}: no perdés vida ni racha (sin recompensa)</li>
                                         )}
-                                        <li>✅ Desde {targetValue} {unit}: recompensa completa</li>
-                                        <li>🔥 Más de {targetValue} {unit}: +50% por cada {targetValue} extra (hasta ×3)</li>
+                                        <li>✅ Desde {shown(targetValue)}: recompensa completa</li>
+                                        <li>🔥 Más de {shown(targetValue)}: +50% por cada {duration ? shown(targetValue) : targetValue} extra (hasta ×3)</li>
                                     </ul>
                                 </div>
                             )}
