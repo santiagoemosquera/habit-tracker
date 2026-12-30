@@ -271,8 +271,8 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
 
             <p className="text-xs text-slate-500">
                 {view === 'day'
-                    ? 'Tocá una celda para cambiarla. Verde: cumplido o sin recaídas. Amarillo: mínimo viable. Rojo: no cumplido o recaída. Gris: hoy, pendiente. En blanco: día libre, no laborable o el hábito todavía no existía.'
-                    : 'Hábitos: días cumplidos sobre días que tocaban; verde desde 80%, amarillo desde 50%, rojo por debajo. Los hábitos semanales y mensuales se editan tocando su celda. Malos hábitos: recaídas; verde si no hubo, amarillo con 80% o más de días limpios.'}
+                    ? 'Tocá una celda para cambiarla. Verde: cumplido, sin recaídas o dentro del límite. Amarillo: mínimo viable. Rojo: no cumplido o recaída. Gris: hoy, pendiente. En blanco: día libre, no laborable o el hábito todavía no existía.'
+                    : 'Hábitos: días cumplidos sobre días que tocaban; verde desde 80%, amarillo desde 50%, rojo por debajo. Los hábitos semanales y mensuales se editan tocando su celda. Los que tienen límite de tiempo: días dentro del límite sobre días registrados. Otros malos hábitos: recaídas; verde si no hubo, amarillo con 80% o más de días limpios.'}
             </p>
         </div>
     );

@@ -7,7 +7,7 @@ import { and, eq, sql, desc, gte, lte, inArray, isNotNull } from 'drizzle-orm';
 import { addDays, format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subDays } from 'date-fns';
 import {
     ATTRIBUTE_KEYS, MODES, PERFECT_DAY, GOOD_DAY_REGEN, CLEAN_DAY_XP, MAX_JUDGED_DAYS, COMBO_THRESHOLD, SHOP_ITEMS,
-    levelFromXp, titleForLevel, maxHp, comboMultiplier, xpToNext, attributeForHabit, isBadHabit, isLogCompleted, timesDone, isLogSatisfied, logTier, isActiveOn,
+    levelFromXp, titleForLevel, maxHp, comboMultiplier, xpToNext, attributeForHabit, isBadHabit, isLimit, slipsOf, isLogCompleted, timesDone, isLogSatisfied, logTier, isActiveOn,
     computeHabitReward, computeHabitGoalBonus, computeBadHabitPenalty, computeMissedDailyDamage,
     computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty, GOAL_MILESTONES, goalMilestoneReward, DEFAULT_ATTRIBUTE, toAttribute,
 } from './rules.js';
@@ -274,13 +274,29 @@ class Game {
         }
     }
 
+    /**
+     * Time limits ("up to 3:00") pay the clean-day XP when the time is logged within the limit, on any day:
+     * usage is usually known once the day is over. Without a log there is neither reward nor penalty.
+     */
+    async syncLimit(habit: HabitRow, date: string, prev: number, next: number) {
+        const within = isLogCompleted(habit, next);
+        const where = and(eq(gameEvents.type, 'habit'), eq(gameEvents.sourceId, habit.id), eq(gameEvents.date, date));
+        if (!within) await this.revoke(where, `${habit.name}: ya no cuenta como día limpio`);
+        await this.recordSlips(habit, date, slipsOf(habit, prev), slipsOf(habit, next));
+        if (within) {
+            const xp = Math.round(CLEAN_DAY_XP * MODES[this.mode].reward);
+            const added = await this.insert({ type: 'habit', sourceId: habit.id, date, xp, attribute: 'temperance', label: habit.name });
+            if (added) this.deltas.push({ label: `Dentro del límite: ${habit.name}`, xp, gold: 0, hp: 0, attribute: 'temperance', tone: 'reward' });
+        }
+    }
+
     async recordSlips(habit: HabitRow, date: string, prev: number, next: number) {
         const diff = next - prev;
         if (diff === 0) return;
         const pen = computeBadHabitPenalty(habit, this.mode);
 
         // A relapse logged on a day that was already judged cancels the "clean day" XP that day earned
-        const alreadyJudged = !!this.p.lastJudgedDate && date <= this.p.lastJudgedDate && createdDay(habit) <= date;
+        const alreadyJudged = !isLimit(habit) && !!this.p.lastJudgedDate && date <= this.p.lastJudgedDate && createdDay(habit) <= date;
         const cleanXp = alreadyJudged ? Math.round(CLEAN_DAY_XP * MODES[this.mode].reward) : 0;
         const xpFor = (count: number) => (count > 0 ? -cleanXp : 0);
 
@@ -360,7 +376,7 @@ export async function onHabitLogChanged(habitId: string, date: string, prev: num
     if (!habit) return null;
 
     if (isBadHabit(habit)) {
-        await g.recordSlips(habit, date, prev, next);
+        await (isLimit(habit) ? g.syncLimit(habit, date, prev, next) : g.recordSlips(habit, date, prev, next));
     } else {
         await Promise.all([
             g.syncHabitReward(habit, date, prev, next),
@@ -566,7 +582,7 @@ export async function judgeDays(today: string): Promise<{ report: JudgmentDay[];
         const date = fmtDay(d);
         const existing = allHabits.filter(h => createdDay(h) <= date);
         const dailies = existing.filter(h => !isBadHabit(h) && h.frequency === 'daily' && isActiveOn({ ...h, daysOff: exceptions }, date));
-        const bads = existing.filter(h => isBadHabit(h));
+        const bads = existing.filter(h => isBadHabit(h) && !isLimit(h)); // limits pay when logged
         const dayLogs = logs.filter(l => l.date === date);
         // Minimum viable protects HP and combo; the Perfect Day needs every target
         const valueFor = (h: HabitRow) => dayLogs.find(l => l.habitId === h.id)?.value ?? 0;

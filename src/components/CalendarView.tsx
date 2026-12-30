@@ -4,6 +4,7 @@ import { cn } from '../utils/cn';
 import { Check, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { useState } from 'react';
 import { Habit, HabitLog } from '../types';
+import { isLimit, isLogCompleted } from '../game/rules';
 
 interface MonthCalendarProps {
     habit: Habit;
@@ -27,7 +28,7 @@ const MonthCalendar: React.FC<MonthCalendarProps> = ({ habit, logs, currentDate:
         const log = logs.find(l => isSameDay(parseISO(l.date), date));
         if (!log) return 'empty';
         if (habit.metricType === 'boolean') return log.value === 1 ? 'completed' : 'failed';
-        return log.value >= habit.targetValue ? 'completed' : 'partial';
+        return isLogCompleted(habit, log.value) ? 'completed' : isLimit(habit) ? 'failed' : 'partial';
     };
 
     const renderMonthView = () => {
@@ -73,6 +74,7 @@ const MonthCalendar: React.FC<MonthCalendarProps> = ({ habit, logs, currentDate:
                                     !isSelected && isDayToday && "ring-2 ring-indigo-300 ring-offset-1 z-10",
                                     status === 'completed' && "bg-green-500 text-white hover:bg-green-600",
                                     status === 'partial' && "bg-green-200 text-green-800 hover:bg-green-300",
+                                    status === 'failed' && "bg-rose-400 text-white hover:bg-rose-500",
                                     status === 'empty' && "bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-400"
                                 )}
                             >

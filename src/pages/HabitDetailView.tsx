@@ -8,7 +8,7 @@ import MonthCalendar from '../components/CalendarView';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { getWeeklyStats, getMonthlyStats, getYearlyStats } from '../utils/chartUtils';
 import { calculateMonthlyCompliance } from '../utils/statsUtils';
-import { amountText, describeHabit, unitLabel, isDuration, isWeight, parseAmount } from '../game/rules';
+import { amountText, describeHabit, unitLabel, isDuration, isLimit, isWeight, parseAmount } from '../game/rules';
 
 type Tab = 'week' | 'month' | 'year';
 
@@ -164,9 +164,9 @@ const HabitDetailView = () => {
                                 // Direct delete without confirm for smoother UX, or keep confirm if preferred. 
                                 // User asked for "ability to delete". 
                                 toggleHabitCompletion(habit.id, dateStr, 0);
-                            } else if (weight) {
-                                const kg = parseAmount(prompt('¿Cuánto pesaste? (ej. 72,5)') ?? '', habit.unit);
-                                if (kg) toggleHabitCompletion(habit.id, dateStr, kg);
+                            } else if (weight || isLimit(habit)) {
+                                const value = parseAmount(prompt(weight ? '¿Cuánto pesaste? (ej. 72,5)' : '¿Cuánto tiempo fue? (ej. 2:30)') ?? '', habit.unit);
+                                if (value) toggleHabitCompletion(habit.id, dateStr, value);
                             } else {
                                 toggleHabitCompletion(habit.id, dateStr, habit.metricType === 'boolean' ? 1 : habit.targetValue);
                             }

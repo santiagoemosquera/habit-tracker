@@ -2,7 +2,7 @@ import { addDays, differenceInCalendarDays, endOfMonth, endOfQuarter, endOfWeek,
 import { es } from 'date-fns/locale';
 import type { Habit } from '../types';
 import { localDay } from './dateHelpers';
-import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isWeight, isLogSatisfied, logTier, skipsDaysOff, timesDone, unitLabel } from '../game/rules';
+import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isLimit, isWeight, isLogCompleted, isLogSatisfied, logTier, skipsDaysOff, slipsOf, timesDone, unitLabel } from '../game/rules';
 import { holidayName, isDayOff } from '../game/holidays';
 
 export type TableView = 'day' | 'week' | 'month' | 'quarter';
@@ -82,6 +82,13 @@ export function dayCell(habit: Habit, values: Map<string, number>, date: string,
     const value = values.get(date) ?? 0;
     if (date > today || date < habitStart(habit, values)) return EMPTY;
 
+    if (isLimit(habit)) {
+        if (value <= 0) return { tone: 'pending', text: '·', title: date === today ? 'Pendiente' : 'Sin registro' };
+        const limit = amountText(habit.targetValue, habit.unit);
+        return slipsOf(habit, value) > 0
+            ? { tone: 'bad', text: formatAmount(value, habit.unit), title: `Te pasaste de ${limit}` }
+            : { tone: 'good', text: formatAmount(value, habit.unit), title: `Dentro del límite de ${limit}` };
+    }
     if (isBadHabit(habit)) {
         if (value > 0) return { tone: 'bad', text: String(value), title: `${value} ${value === 1 ? 'recaída' : 'recaídas'}` };
         return { tone: date === today ? 'pending' : 'good', text: '0', title: date === today ? 'Sin recaídas por ahora' : 'Día limpio' };
@@ -119,6 +126,12 @@ export function periodCell(habit: Habit, values: Map<string, number>, period: Pi
         if (ok || (isActiveOn(habit, date) && date !== today)) due++;
     }
 
+    if (isLimit(habit)) {
+        if (logged === 0) return { tone: 'pending', text: '·', title: 'Sin registros' };
+        const within = amounts.filter(v => isLogCompleted(habit, v)).length;
+        const mean = amountText(Math.round(total / logged), habit.unit);
+        return { tone: toneFor(within / logged), text: `${within}/${logged}`, sub: `prom. ${mean}`, title: `${within} de ${logged} días registrados dentro del límite · promedio ${mean}` };
+    }
     if (isBadHabit(habit)) {
         const title = `${total} ${total === 1 ? 'recaída' : 'recaídas'} · ${clean} de ${days} días limpios`;
         return { tone: total === 0 ? 'good' : clean / days >= COMBO_THRESHOLD ? 'mid' : 'bad', text: String(total), sub: `${clean}/${days} limpios`, title };

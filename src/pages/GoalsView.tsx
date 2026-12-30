@@ -392,7 +392,7 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
                 <span className="flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200 min-w-0">
                     <span className="text-indigo-500 flex-shrink-0">{icon}</span>
                     <span className="truncate">{metric.label}</span>
-                    {metric.kind === 'habit' && !habit && <span className="text-xs font-normal text-red-400">(hábito eliminado)</span>}
+                    {metric.kind === 'habit' && !metric.habitId && <span className="text-xs font-normal text-red-400">(hábito eliminado)</span>}
                 </span>
                 <span className="flex items-center gap-2 flex-shrink-0">
                     <span className="text-xs text-slate-500 tabular-nums">{detail}</span>

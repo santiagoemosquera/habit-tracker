@@ -6,7 +6,7 @@ import { CalendarDays, GripVertical, Settings, Trash2, Undo2, Skull, ShieldCheck
 import { Habit } from '../types';
 import { useHabits } from '../context/HabitContext';
 import { useGame } from '../context/GameContext';
-import { BAD_PRESETS, computeBadHabitPenalty, habitTags } from '../game/rules';
+import { BAD_PRESETS, amountText, computeBadHabitPenalty, describeHabit, habitTags, isLimit, parseAmount, slipsOf } from '../game/rules';
 import { TagChips } from './TagChips';
 import type { BadSeverity } from '../types/game';
 import { cn } from '../utils/cn';
@@ -37,18 +37,28 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
     const dayLabel = isToday ? 'hoy' : `el ${format(parseLocalDate(selectedDate), "d 'de' MMM", { locale: es })}`;
 
     const habitLogs = logs.filter(l => l.habitId === habit.id && l.value > 0);
-    const slipsOnDate = habitLogs.find(l => l.date === selectedDate)?.value ?? 0;
+    const limit = isLimit(habit); // measured in time: the app decides whether it was a relapse
+    const valueOnDate = habitLogs.find(l => l.date === selectedDate)?.value ?? 0;
+    const slipsOnDate = slipsOf(habit, valueOnDate);
+    const [draft, setDraft] = useState<string | null>(null);
+    const invalid = draft !== null && parseAmount(draft, habit.unit) === null;
+    const saveTime = () => {
+        const next = draft === null ? null : parseAmount(draft, habit.unit);
+        if (next !== null && next !== valueOnDate) toggleHabitCompletion(habit.id, selectedDate, next);
+        setDraft(null);
+    };
     const penalty = computeBadHabitPenalty(habit, player?.mode ?? 'normal');
     const severity = BAD_PRESETS[habit.difficulty as BadSeverity] ?? BAD_PRESETS.medium;
 
     // Consecutive days (up to today) without a relapse, since the habit was created
-    const slipDates = new Set(habitLogs.map(l => l.date));
+    const slipDates = new Set(habitLogs.filter(l => slipsOf(habit, l.value) > 0).map(l => l.date));
+    const loggedDates = new Set(habitLogs.map(l => l.date));
     const createdStr = habit.createdAt ? format(new Date(habit.createdAt), 'yyyy-MM-dd') : todayStr;
     let cleanDays = 0;
     for (let i = 0; i < 365; i++) {
         const d = format(subDays(today, i), 'yyyy-MM-dd');
         if (d < createdStr || slipDates.has(d)) break;
-        cleanDays++;
+        if (!limit || loggedDates.has(d)) cleanDays++; // with a limit, only logged days are known to be clean
     }
 
     return (
@@ -101,7 +111,8 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-500/10 px-2 py-0.5 rounded-full">{severity.label}</span>
-                            <DeltaChips gold={-penalty.gold} hp={-penalty.hp} suffix="por recaída" />
+                            <DeltaChips gold={-penalty.gold} hp={-penalty.hp} suffix={limit ? 'si te pasás' : 'por recaída'} />
+                            {limit && <span className="text-sm text-slate-500">{describeHabit(habit)}</span>}
                                 <TagChips tags={habitTags(habit)} />
                         </div>
                     </div>
@@ -127,12 +138,28 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
                             tabIndex={-1}
                             aria-label="Fecha de la recaída"
                         />
-                        <button
+                        {limit ? (
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                value={draft ?? (valueOnDate > 0 ? amountText(valueOnDate, habit.unit) : '')}
+                                placeholder="2:30"
+                                aria-label={`Tiempo ${dayLabel}: ${habit.name}`}
+                                aria-invalid={invalid}
+                                onChange={e => setDraft(e.target.value)}
+                                onBlur={saveTime}
+                                onKeyDown={e => e.key === 'Enter' && !invalid && e.currentTarget.blur()}
+                                className={cn("w-20 py-2 rounded-xl border text-center text-lg font-bold bg-white dark:bg-zinc-950 focus:outline-2",
+                                    invalid ? "border-red-500 outline-red-600 text-red-600"
+                                        : valueOnDate === 0 ? "border-slate-300 dark:border-zinc-700 text-slate-800 dark:text-slate-100 outline-indigo-500"
+                                            : slipsOnDate > 0 ? "border-rose-400 text-rose-600 outline-rose-500" : "border-emerald-400 text-emerald-700 dark:text-emerald-400 outline-emerald-500")}
+                            />
+                        ) : <button
                             onClick={() => toggleHabitCompletion(habit.id, selectedDate, slipsOnDate + 1)}
                             className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-lg shadow-rose-500/30 active:scale-95 transition-all"
                         >
                             Caí
-                        </button>
+                        </button>}
                     </div>
                 </div>
 
@@ -152,7 +179,12 @@ const BadHabitCard: React.FC<BadHabitCardProps> = ({ habit, onDragStart, onDragO
                         <ShieldCheck size={14} />
                         {cleanDays} {cleanDays === 1 ? 'día limpio' : 'días limpios'}
                     </span>
-                    {slipsOnDate > 0 && (
+                    {limit && valueOnDate > 0 && (
+                        <span className={cn("font-bold", slipsOnDate > 0 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400")}>
+                            {slipsOnDate > 0 ? 'Te pasaste' : 'Dentro del límite'} {dayLabel}
+                        </span>
+                    )}
+                    {!limit && slipsOnDate > 0 && (
                         <span className="flex items-center gap-2 text-rose-600 dark:text-rose-400 font-bold">
                             {slipsOnDate} {slipsOnDate === 1 ? 'recaída' : 'recaídas'} {dayLabel}
                             <button

@@ -286,7 +286,8 @@ export function parseAmount(text: string, unit?: string | null): number | null {
 }
 
 /** "Lun–Vie · 15 min", "Todos los días", "3 veces por semana". */
-export function describeHabit(habit: Pick<GameHabit, 'frequency' | 'metricType' | 'targetValue' | 'goal' | 'activeDays'> & { unit?: string | null }) {
+export function describeHabit(habit: Pick<GameHabit, 'frequency' | 'metricType' | 'targetValue' | 'goal' | 'activeDays'> & { unit?: string | null; kind?: string | null }) {
+    if (isLimit(habit)) return `Máximo ${amountText(habit.targetValue, habit.unit)} h por día`;
     const target = habit.metricType === 'boolean' || isWeight(habit.unit) ? ''
         : isDuration(habit.unit) ? `${amountText(habit.targetValue, habit.unit)} h` : `${habit.targetValue} ${unitLabel(habit.unit)}`.trim();
     if (habit.frequency === 'daily') {
@@ -321,8 +322,16 @@ export function resolveHabitValues(habit: GameHabit) {
     };
 }
 
-/** Whether a single log value reaches the target (earns the reward). */
-export function isLogCompleted(habit: Pick<GameHabit, 'metricType' | 'targetValue'>, value: number) {
+/** Bad habit measured in time with a daily limit ("up to 3:00"): it is a relapse only past the limit. */
+export const isLimit = (habit: Pick<GameHabit, 'kind' | 'unit'>) => isBadHabit(habit) && isDuration(habit.unit);
+
+/** Relapses a logged value stands for: the count itself, or one when a limit is passed. */
+export const slipsOf = (habit: Pick<GameHabit, 'kind' | 'unit' | 'targetValue'>, value: number) =>
+    isLimit(habit) ? (value > habit.targetValue ? 1 : 0) : value;
+
+/** Whether a single log value reaches the target (earns the reward), or stays within a limit. */
+export function isLogCompleted(habit: Pick<GameHabit, 'metricType' | 'targetValue'> & { kind?: string | null; unit?: string | null }, value: number) {
+    if (isLimit(habit)) return value > 0 && value <= habit.targetValue;
     if (habit.metricType === 'boolean') return value >= 1;
     return value >= (habit.targetValue || 1);
 }
@@ -346,7 +355,7 @@ export function minimumOf(habit: Pick<GameHabit, 'metricType' | 'targetValue' | 
     return habit.minValue < (habit.targetValue || 1) ? habit.minValue : null;
 }
 
-export function logTier(habit: Pick<GameHabit, 'metricType' | 'targetValue' | 'minValue'>, value: number): LogTier {
+export function logTier(habit: Pick<GameHabit, 'metricType' | 'targetValue' | 'minValue' | 'kind' | 'unit'>, value: number): LogTier {
     if (value <= 0) return 'none';
     if (isLogCompleted(habit, value)) return 'full';
     const min = minimumOf(habit);
@@ -354,7 +363,7 @@ export function logTier(habit: Pick<GameHabit, 'metricType' | 'targetValue' | 'm
 }
 
 /** Minimum viable or better: no damage and the streak/combo holds, even without reward. */
-export const isLogSatisfied = (habit: Pick<GameHabit, 'metricType' | 'targetValue' | 'minValue'>, value: number) => {
+export const isLogSatisfied = (habit: Pick<GameHabit, 'metricType' | 'targetValue' | 'minValue' | 'kind' | 'unit'>, value: number) => {
     const tier = logTier(habit, value);
     return tier === 'full' || tier === 'minimum';
 };

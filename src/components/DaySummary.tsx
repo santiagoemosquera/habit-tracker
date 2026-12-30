@@ -2,7 +2,7 @@ import React from 'react';
 import { Flame, Shield, Star } from 'lucide-react';
 import { useHabits } from '../context/HabitContext';
 import { useGame, todayStr } from '../context/GameContext';
-import { COMBO_THRESHOLD, MODES, PERFECT_DAY, isActiveOn, isBadHabit, isLogCompleted, isLogSatisfied } from '../game/rules';
+import { COMBO_THRESHOLD, MODES, PERFECT_DAY, isActiveOn, isBadHabit, isLogCompleted, isLogSatisfied, slipsOf } from '../game/rules';
 import { cn } from '../utils/cn';
 import { localDay } from '../utils/dateHelpers';
 
@@ -24,7 +24,7 @@ const DaySummary: React.FC = () => {
     const perfect = missing.length === 0;
     const keepsCombo = safe.length / dailies.length >= COMBO_THRESHOLD;
     const reward = MODES[player?.mode ?? 'normal'].reward;
-    const relapses = habits.filter(h => isBadHabit(h) && valueOf(h.id) > 0).length;
+    const relapses = habits.filter(h => isBadHabit(h) && slipsOf(h, valueOf(h.id)) > 0).length;
 
     return (
         <div className={cn(

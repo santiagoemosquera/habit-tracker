@@ -105,7 +105,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!name.trim() || (!isBad && targetInvalid)) return;
+        if (!name.trim() || targetInvalid) return;
 
         const habitData = {
             name,
@@ -113,8 +113,8 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
             frequency: isBad ? 'daily' as Frequency : frequency,
             metricType: isBad ? 'numeric' as MetricType : metricType,
             goal: isBad || frequency === 'daily' ? 1 : goal,
-            targetValue: isBad || metricType === 'boolean' ? 1 : targetValue,
-            unit: isBad ? 'recaídas' : metricType === 'boolean' ? undefined : unit,
+            targetValue: isBad ? (duration ? targetValue : 1) : metricType === 'boolean' ? 1 : targetValue,
+            unit: isBad ? (duration ? DURATION_UNIT : 'recaídas') : metricType === 'boolean' ? undefined : unit,
             kind,
             difficulty,
             attribute,
@@ -193,6 +193,41 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         <label className="block text-sm font-bold text-slate-700 mb-2">Etiquetas</label>
                         <TagInput value={tags} onChange={setTags} suggestions={allTags} />
                     </div>
+
+                    {isBad && (
+                        <div>
+                            <label htmlFor="bad-measure" className="block text-sm font-bold text-slate-700 mb-2">¿Cómo lo medís?</label>
+                            <select
+                                id="bad-measure"
+                                value={duration ? 'duration' : 'numeric'}
+                                onChange={e => changeMetric(e.target.value)}
+                                className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all appearance-none"
+                            >
+                                <option value="numeric">Veces que caigo</option>
+                                <option value="duration">Tiempo, con un límite por día</option>
+                            </select>
+                            {duration && (
+                                <label className="block mt-3 text-sm text-slate-600">
+                                    Límite por día
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        value={targetText}
+                                        onChange={e => {
+                                            setTargetText(e.target.value);
+                                            const n = parseAmount(e.target.value, unit);
+                                            if (n) setTargetValue(n);
+                                        }}
+                                        aria-invalid={targetInvalid}
+                                        placeholder="3:00"
+                                        className="ml-3 w-24 px-3 py-2 rounded-lg border border-slate-200"
+                                    />
+                                    <span className="ml-2 text-slate-500">horas:minutos</span>
+                                    {targetInvalid && <span className="block mt-1 text-xs text-red-500">Escribilo como 3:00 (hasta 24:00).</span>}
+                                </label>
+                            )}
+                        </div>
+                    )}
 
                     {!isBad && (<>
                     <div className="grid grid-cols-2 gap-6">
@@ -451,7 +486,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         )}
                         <p className="mt-3 text-xs text-slate-500">
                             {isBad
-                                ? <>Cada recaída: <b className="text-rose-600">−{preview.gold} 🪙 −{preview.hp} ❤️</b>. Cada día sin caer: +5 XP de Templanza.</>
+                                ? <>{duration ? 'Si te pasás del límite' : 'Cada recaída'}: <b className="text-rose-600">−{preview.gold} 🪙 −{preview.hp} ❤️</b>. {duration ? 'Cada día registrado dentro del límite' : 'Cada día sin caer'}: +5 XP de Templanza.</>
                                 : <>Al completarlo: <b className="text-indigo-600">+{preview.xp} XP +{preview.gold} 🪙</b>
                                     {frequency === 'daily' && <> · Si no lo hacés: <b className="text-rose-600">−{preview.hp} ❤️</b></>}
                                     <span className="text-slate-400"> (antes del combo y del modo de dificultad)</span></>}
