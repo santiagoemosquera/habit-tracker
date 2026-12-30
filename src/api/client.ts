@@ -106,6 +106,9 @@ export const api = {
             request<{ game: GamePayload }>('/game?action=purchase', 'POST', data),
         reset: (today: string) => request<{ game: GamePayload }>('/game?action=reset', 'POST', { today }),
         setMode: (mode: string) => request<{ game: GamePayload }>('/game?action=settings', 'POST', { mode }),
+        daysOff: () => request<Record<string, boolean>>('/game?action=daysOff'),
+        setDaysOff: (dates: string[], off: boolean, today: string) =>
+            request<{ daysOff: Record<string, boolean>; game: GamePayload }>('/game?action=daysOff', 'POST', { dates, off, today }),
         rewards: {
             list: () => request<Reward[]>('/game?action=rewards'),
             create: (data: Partial<Reward>) => request<Reward>('/game?action=rewards', 'POST', data),

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useHabits } from '../context/HabitContext';
 import { amountText, habitTags, isBadHabit, isDuration, parseAmount } from '../game/rules';
-import { buildPeriods, dayCell, habitStart, periodCell, periodEdits, showsIn, type Cell, type TableView, type Tone } from '../utils/habitTable';
+import { X } from 'lucide-react';
+import { buildPeriods, dayCell, formatAmount, habitStart, isSessionHabit, loggableDays, sessionProgress, sessionTotal, periodCell, periodEdits, sessionCell, showsIn, type Cell, type Period, type TableView, type Tone } from '../utils/habitTable';
 import { cn } from '../utils/cn';
 import type { Habit } from '../types';
 
@@ -30,9 +31,9 @@ const segment = (active: boolean) => cn(
 );
 
 /** An editable cell: yes/no habits toggle on click, amounts and relapses are typed in. */
-const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: string; onSave: (value: number) => void }> = ({ habit, cell, value, label, onSave }) => {
-    const [draft, setDraft] = useState<string | null>(null);
-    const editing = useRef(false); // closing the input can also fire blur: save only once
+const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: string; startOpen?: boolean; onSave: (value: number) => void }> = ({ habit, cell, value, label, startOpen = false, onSave }) => {
+    const [draft, setDraft] = useState<string | null>(startOpen ? '' : null);
+    const editing = useRef(startOpen); // closing the input can also fire blur: save only once
     const toggles = habit.metricType === 'boolean' && !isBadHabit(habit);
 
     const close = (save: boolean) => {
@@ -75,7 +76,10 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
                     onBlur={() => close(true)}
                     onKeyDown={e => {
                         if (e.key === 'Enter' && !invalid) close(true);
-                        if (e.key === 'Escape') close(false);
+                        if (e.key === 'Escape') {
+                            e.stopPropagation();
+                            close(false);
+                        }
                     }}
                     className={cn("w-20 h-9 text-center text-base sm:text-sm font-bold bg-white dark:bg-zinc-950 text-slate-900 dark:text-white outline-2 -outline-offset-2", invalid ? "outline-red-600" : "outline-indigo-500")}
                 />
@@ -84,11 +88,50 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
     );
 };
 
+/** Logs a "N times per week/month" habit day by day. */
+const PeriodEditor: React.FC<{ habit: Habit; period: Period; values: Map<string, number>; today: string; onSave: (date: string, value: number) => void; onClose: () => void }> = ({ habit, period, values, today, onSave, onClose }) => {
+    const summary = periodCell(habit, values, period, today);
+    const boolean = habit.metricType === 'boolean';
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onKeyDown={e => e.key === 'Escape' && onClose()}>
+            <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
+            <div role="dialog" aria-modal="true" aria-label={`${habit.name}, ${period.label}`}
+                className="relative w-full max-w-sm max-h-[80vh] overflow-y-auto rounded-2xl bg-white dark:bg-zinc-900 p-5 shadow-xl">
+                <div className="flex items-start justify-between gap-3">
+                    <div>
+                        <h3 className="text-lg font-bold leading-snug text-slate-900 dark:text-white">{habit.name}</h3>
+                        <p className="text-sm text-slate-500">{period.label} · {summary.text === '·' ? `0/${habit.goal}` : summary.text} veces{boolean ? '' : ` de ${formatAmount(habit.targetValue, habit.unit)}`}</p>
+                    </div>
+                    <button onClick={onClose} aria-label="Cerrar" className="p-2 -mr-2 -mt-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800"><X size={18} /></button>
+                </div>
+                <table className="mt-4 w-full text-sm border-separate border-spacing-0 border-t border-l border-slate-300 dark:border-zinc-700">
+                    <tbody>
+                        {loggableDays(period, today).map(d => (
+                            <tr key={d.key}>
+                                <th scope="row" className={cn('px-3 py-1.5 text-left font-medium text-slate-700 dark:text-slate-200', BORDER)}>{d.from === today ? 'Hoy' : d.label}</th>
+                                <EditableCell
+                                    habit={habit}
+                                    cell={sessionCell(habit, values.get(d.from) ?? 0)}
+                                    value={values.get(d.from) ?? 0}
+                                    label={`${habit.name}, ${d.label}`}
+                                    startOpen={!boolean && d.from === today && !values.get(d.from)}
+                                    onSave={v => onSave(d.from, v)}
+                                />
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+};
+
 /** Spreadsheet view of the given habits: one row per period, one column per habit, grouped by first tag. */
 const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
     const { logs, toggleHabitCompletion } = useHabits();
     const [view, setView] = useState<TableView>('day');
     const [days, setDays] = useState(7);
+    const [editor, setEditor] = useState<{ habitId: string; period: Period } | null>(null);
     const today = new Date();
     const todayStr = format(today, 'yyyy-MM-dd');
 
@@ -116,7 +159,17 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
     }, todayStr);
     const periods = buildPeriods(view, { today, days, first });
 
-    const renderCell = (key: string, cell: Cell) => (
+    const editorHabit = editor && columns.find(h => h.id === editor.habitId);
+
+    const renderCell = (key: string, cell: Cell, onOpen?: () => void, label?: string) => onOpen ? (
+        <td key={key} className={cn('p-0 text-center font-bold tabular-nums whitespace-nowrap', BORDER, TONES[cell.tone])}>
+            <button onClick={onOpen} title={`${cell.title} · tocá para cargar por día`} aria-label={`${label}: ${cell.title}`}
+                className="block w-full min-h-9 px-2 py-1.5 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500">
+                {cell.text || '\u00a0'}
+                {cell.sub && <span className="block text-[11px] font-medium opacity-75">{cell.sub}</span>}
+            </button>
+        </td>
+    ) : (
         <td key={key} title={cell.title} className={cn('px-2 py-1.5 text-center font-bold tabular-nums whitespace-nowrap', BORDER, TONES[cell.tone])}>
             {cell.text}
             {cell.sub && <span className="block text-[11px] font-medium opacity-75">{cell.sub}</span>}
@@ -158,6 +211,7 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
                             {columns.map(h => (
                                 <th key={h.id} className={cn('px-2 py-1.5 font-semibold min-w-24 max-w-40 align-bottom leading-tight', BORDER, HEAD)}>
                                     <Link to={`/habits/${h.id}`} className="hover:underline">{h.name}</Link>
+                                    {view === 'day' && isSessionHabit(h) && <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">{sessionProgress(h, values.get(h.id)!, todayStr)}</span>}
                                 </th>
                             ))}
                         </tr>
@@ -171,7 +225,7 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
                                     <EditableCell
                                         key={h.id}
                                         habit={h}
-                                        cell={dayCell(h, values.get(h.id)!, p.from, todayStr)}
+                                        cell={isSessionHabit(h) ? sessionCell(h, values.get(h.id)!.get(p.from) ?? 0) : dayCell(h, values.get(h.id)!, p.from, todayStr)}
                                         value={values.get(h.id)!.get(p.from) ?? 0}
                                         label={`${h.name}, ${p.label}`}
                                         onSave={v => toggleHabitCompletion(h.id, p.from, v)}
@@ -185,6 +239,8 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
                                         label={`${h.name}, ${p.label}`}
                                         onSave={v => periodEdits(values.get(h.id)!, p, todayStr, v).forEach(e => toggleHabitCompletion(h.id, e.date, e.value))}
                                     />
+                                ) : h.frequency !== 'daily' && !isBadHabit(h) ? (
+                                    renderCell(h.id, periodCell(h, values.get(h.id)!, p, todayStr), () => setEditor({ habitId: h.id, period: p }), `${h.name}, ${p.label}`)
                                 ) : renderCell(h.id, periodCell(h, values.get(h.id)!, p, todayStr)))}
                             </tr>
                         ))}
@@ -193,16 +249,29 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
                         <tfoot>
                             <tr>
                                 <th scope="row" className={cn('sticky left-0 z-10 px-3 py-1.5 text-left', BORDER, HEAD)}>Total</th>
-                                {columns.map(h => renderCell(h.id, periodCell(h, values.get(h.id)!, { from: periods[0].from, to: periods[periods.length - 1].to }, todayStr)))}
+                                {columns.map(h => renderCell(h.id, view === 'day' && isSessionHabit(h)
+                                    ? sessionTotal(h, values.get(h.id)!, periods[0].from, periods[periods.length - 1].to)
+                                    : periodCell(h, values.get(h.id)!, { from: periods[0].from, to: periods[periods.length - 1].to }, todayStr)))}
                             </tr>
                         </tfoot>
                     )}
                 </table>
             </div>}
 
+            {editor && editorHabit && (
+                <PeriodEditor
+                    habit={editorHabit}
+                    period={editor.period}
+                    values={values.get(editorHabit.id)!}
+                    today={todayStr}
+                    onSave={(date, v) => toggleHabitCompletion(editorHabit.id, date, v)}
+                    onClose={() => setEditor(null)}
+                />
+            )}
+
             <p className="text-xs text-slate-500">
                 {view === 'day'
-                    ? 'Tocá una celda para cambiarla. Verde: cumplido o sin recaídas. Amarillo: mínimo viable. Rojo: no cumplido o recaída. Gris: hoy, pendiente. En blanco: día libre o el hábito todavía no existía.'
+                    ? 'Tocá una celda para cambiarla. Verde: cumplido o sin recaídas. Amarillo: mínimo viable. Rojo: no cumplido o recaída. Gris: hoy, pendiente. En blanco: día libre, no laborable o el hábito todavía no existía.'
                     : 'Hábitos: días cumplidos sobre días que tocaban; verde desde 80%, amarillo desde 50%, rojo por debajo. Los hábitos semanales y mensuales se editan tocando su celda. Malos hábitos: recaídas; verde si no hubo, amarillo con 80% o más de días limpios.'}
             </p>
         </div>

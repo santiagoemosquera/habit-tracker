@@ -1,17 +1,18 @@
 // Server-side game engine. Every XP / gold change is a row in game_events;
 // HP, combo and shields live in the single `player` row.
 import { db } from '../db/index.js';
-import { gameEvents, player, habits, habitLogs, quests, questSteps, rewards, goals } from '../db/schema.js';
+import { gameEvents, player, habits, habitLogs, quests, questSteps, rewards, goals, daysOff } from '../db/schema.js';
 import { goalIdsForHabit, loadGoals } from './goals.js';
 import { and, eq, sql, desc, gte, lte, inArray, isNotNull } from 'drizzle-orm';
 import { addDays, format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, subDays } from 'date-fns';
 import {
     ATTRIBUTE_KEYS, MODES, PERFECT_DAY, GOOD_DAY_REGEN, CLEAN_DAY_XP, MAX_JUDGED_DAYS, COMBO_THRESHOLD, SHOP_ITEMS,
-    levelFromXp, titleForLevel, maxHp, comboMultiplier, xpToNext, attributeForHabit, isBadHabit, isLogCompleted, isLogSatisfied, logTier, isActiveOn,
+    levelFromXp, titleForLevel, maxHp, comboMultiplier, xpToNext, attributeForHabit, isBadHabit, isLogCompleted, timesDone, isLogSatisfied, logTier, isActiveOn,
     computeHabitReward, computeHabitGoalBonus, computeBadHabitPenalty, computeMissedDailyDamage,
     computeQuestReward, computeQuestStepXp, computeQuestOverduePenalty, GOAL_MILESTONES, goalMilestoneReward, DEFAULT_ATTRIBUTE, toAttribute,
 } from './rules.js';
 import type { ShopItem } from './rules.js';
+import { holidayName, type DaysOff } from './holidays.js';
 import type { Attribute, DifficultyMode, GameDelta, GamePayload, JudgmentDay, PlayerState } from '../types/game';
 
 type HabitRow = typeof habits.$inferSelect;
@@ -26,6 +27,11 @@ const parseDay = (d: string) => {
 };
 const fmtDay = (d: Date) => format(d, 'yyyy-MM-dd');
 const createdDay = (h: { createdAt: Date | string }) => fmtDay(new Date(h.createdAt));
+
+export async function loadDaysOff(): Promise<DaysOff> {
+    const rows = await db.select().from(daysOff);
+    return Object.fromEntries(rows.map(r => [r.date, r.off]));
+}
 
 async function getPlayerRow(): Promise<PlayerRow> {
     const rows = await db.select().from(player).limit(1);
@@ -230,9 +236,7 @@ class Game {
             )),
             db.select().from(gameEvents).where(where),
         ]);
-        const met = habit.metricType === 'numeric'
-            ? logs.reduce((acc, l) => acc + l.value, 0) >= (habit.targetValue || 1) * (habit.goal || 1)
-            : logs.filter(l => isLogCompleted(habit, l.value)).length >= (habit.goal || 1);
+        const met = timesDone(habit, logs.map(l => l.value)) >= (habit.goal || 1);
 
         if (met && existing.length === 0) {
             const bonus = computeHabitGoalBonus(habit, this.mode);
@@ -247,14 +251,15 @@ class Game {
 
     async syncPerfectDay(date: string) {
         const where = and(eq(gameEvents.type, 'perfect_day'), eq(gameEvents.date, date));
-        const [allDailies, logs, existing] = await Promise.all([
+        const [exceptions, allDailies, logs, existing] = await Promise.all([
+            loadDaysOff(),
             db.select().from(habits).where(and(
                 eq(habits.archived, false), eq(habits.kind, 'good'), eq(habits.frequency, 'daily'),
             )),
             db.select().from(habitLogs).where(eq(habitLogs.date, date)),
             db.select().from(gameEvents).where(where),
         ]);
-        const dailies = allDailies.filter(h => createdDay(h) <= date && isActiveOn(h, date));
+        const dailies = allDailies.filter(h => createdDay(h) <= date && isActiveOn({ ...h, daysOff: exceptions }, date));
         const allDone = dailies.length > 0 && dailies.every(h =>
             logs.some(l => l.habitId === h.id && isLogCompleted(h, l.value)));
 
@@ -377,6 +382,23 @@ export async function resetGame(today: string) {
         lastJudgedDate: fmtDay(subDays(parseDay(today), 1)),
     }).returning();
     return { deltas: [], player: await getPlayerState(row) } as GamePayload;
+}
+
+/** Marks dates as off or working. A date back to its calendar default needs no row. */
+export async function setDaysOff(dates: string[], off: boolean, today: string) {
+    const valid = [...new Set(dates)].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 60);
+    if (valid.length === 0) throw new GameError('Fecha inválida');
+    const same = valid.filter(d => (holidayName(d) !== null) === off);
+    const differs = valid.filter(d => !same.includes(d));
+    if (same.length > 0) await db.delete(daysOff).where(inArray(daysOff.date, same));
+    if (differs.length > 0) {
+        await db.insert(daysOff).values(differs.map(date => ({ date, off })))
+            .onConflictDoUpdate({ target: daysOff.date, set: { off } });
+    }
+    // Today's habits may have changed, and with them the Perfect Day
+    const g = await Game.load();
+    if (valid.includes(today)) await g.syncPerfectDay(today);
+    return { daysOff: await loadDaysOff(), game: await g.finish() };
 }
 
 export async function setDifficultyMode(mode: string) {
@@ -530,6 +552,7 @@ export async function judgeDays(today: string): Promise<{ report: JudgmentDay[];
     const startStr = fmtDay(start);
     if (startStr > yesterday) return { report, game: await g.finish() };
 
+    const exceptions = await loadDaysOff();
     const allHabits = await db.select().from(habits).where(eq(habits.archived, false));
     const logs = await db.select().from(habitLogs).where(and(gte(habitLogs.date, startStr), lte(habitLogs.date, yesterday)));
     const overdueQuests = await db.select().from(quests).where(and(
@@ -542,7 +565,7 @@ export async function judgeDays(today: string): Promise<{ report: JudgmentDay[];
     for (let d = start; fmtDay(d) <= yesterday; d = addDays(d, 1)) {
         const date = fmtDay(d);
         const existing = allHabits.filter(h => createdDay(h) <= date);
-        const dailies = existing.filter(h => !isBadHabit(h) && h.frequency === 'daily' && isActiveOn(h, date));
+        const dailies = existing.filter(h => !isBadHabit(h) && h.frequency === 'daily' && isActiveOn({ ...h, daysOff: exceptions }, date));
         const bads = existing.filter(h => isBadHabit(h));
         const dayLogs = logs.filter(l => l.date === date);
         // Minimum viable protects HP and combo; the Perfect Day needs every target

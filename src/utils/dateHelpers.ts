@@ -17,3 +17,9 @@ export const parseLocalDate = (dateStr: string): Date => {
     const [year, month, day] = dateStr.split('-').map(Number);
     return new Date(year, month - 1, day);
 };
+
+/** Local calendar day ("yyyy-MM-dd") of a server timestamp; slicing the UTC string gives tomorrow late at night. */
+export const localDay = (timestamp: string): string => {
+    const d = new Date(timestamp);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};

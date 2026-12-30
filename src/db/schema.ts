@@ -74,6 +74,12 @@ export const player = pgTable("player", {
     createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// Exceptions to the holiday calendar (see src/game/holidays.ts)
+export const daysOff = pgTable("days_off", {
+    date: date("date").primaryKey(),
+    off: boolean("off").notNull(),
+});
+
 export const rewards = pgTable("rewards", {
     id: uuid("id").defaultRandom().primaryKey(),
     name: text("name").notNull(),

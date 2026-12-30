@@ -4,6 +4,7 @@ import { useHabits } from '../context/HabitContext';
 import { useGame, todayStr } from '../context/GameContext';
 import { COMBO_THRESHOLD, MODES, PERFECT_DAY, isActiveOn, isBadHabit, isLogCompleted, isLogSatisfied } from '../game/rules';
 import { cn } from '../utils/cn';
+import { localDay } from '../utils/dateHelpers';
 
 /** Today at a glance: dailies done, what's missing for the Perfect Day, combo. */
 const DaySummary: React.FC = () => {
@@ -13,7 +14,7 @@ const DaySummary: React.FC = () => {
 
     const dailies = habits.filter(h =>
         !h.archived && !isBadHabit(h) && h.frequency === 'daily' && isActiveOn(h, today)
-        && (!h.createdAt || h.createdAt.slice(0, 10) <= today));
+        && (!h.createdAt || localDay(h.createdAt) <= today));
     if (dailies.length === 0) return null;
 
     const valueOf = (id: string) => logs.find(l => l.habitId === id && l.date === today)?.value ?? 0;

@@ -3,7 +3,7 @@ import { habitTags, normalizeTags } from '../game/rules';
 import { Habit, HabitLog, HabitStats } from '../types';
 import { calculateLongestStreak, calculateStreak } from '../utils/streakUtils';
 import { api } from '../api/client';
-import { useGame } from './GameContext';
+import { todayStr, useGame } from './GameContext';
 
 interface HabitContextType {
     habits: Habit[];
@@ -19,12 +19,17 @@ interface HabitContextType {
     reorderHabits: (orderedIds: string[]) => Promise<void>;
     toggleHabitCompletion: (habitId: string, date: string, value?: number) => Promise<void>;
     getHabitStats: (habitId: string) => HabitStats;
+    daysOff: Record<string, boolean>;
+    setDaysOff: (dates: string[], off: boolean) => Promise<boolean>;
 }
 
 const HabitContext = createContext<HabitContextType | undefined>(undefined);
 
 export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-    const [habits, setHabits] = useState<Habit[]>([]);
+    const [rawHabits, setHabits] = useState<Habit[]>([]);
+    const [daysOff, setDaysOffState] = useState<Record<string, boolean>>({});
+    // Every habit carries the days-off exceptions, so isActiveOn() works anywhere
+    const habits = useMemo(() => rawHabits.map(h => ({ ...h, daysOff })), [rawHabits, daysOff]);
     const [logs, setLogs] = useState<HabitLog[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -35,12 +40,14 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         const loadData = async () => {
             try {
                 setIsLoading(true);
-                const [habitsData, logsData] = await Promise.all([
+                const [habitsData, logsData, daysOffData] = await Promise.all([
                     api.habits.list(),
-                    api.logs.list()
+                    api.logs.list(),
+                    api.game.daysOff().catch(() => ({})),
                 ]);
                 setHabits(habitsData);
                 setLogs(logsData);
+                setDaysOffState(daysOffData);
             } catch (err) {
                 console.error(err);
                 setError('Failed to load habits data');
@@ -79,6 +86,18 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         } catch (err) {
             console.error(err);
             setError('Failed to delete habit');
+        }
+    };
+
+    const setDaysOff = async (dates: string[], off: boolean) => {
+        try {
+            const { daysOff: next, game } = await api.game.setDaysOff(dates, off, todayStr());
+            setDaysOffState(next);
+            applyGame(game);
+            return true;
+        } catch (err) {
+            console.error(err);
+            return false;
         }
     };
 
@@ -190,7 +209,7 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     };
 
     return (
-        <HabitContext.Provider value={{ habits, logs, isLoading, error, addHabit, updateHabit, deleteHabit, toggleHabitCompletion, getHabitStats, allTags, renameTag, removeTag, reorderHabits }}>
+        <HabitContext.Provider value={{ habits, logs, isLoading, error, addHabit, updateHabit, deleteHabit, toggleHabitCompletion, getHabitStats, allTags, renameTag, removeTag, reorderHabits, daysOff, setDaysOff }}>
             {children}
         </HabitContext.Provider>
     );

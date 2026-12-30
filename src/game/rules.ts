@@ -3,6 +3,7 @@
 import type {
     Attribute, BadSeverity, DifficultyMode, GoodDifficulty, LevelProgress, QuestSize,
 } from '../types/game';
+import { isDayOff, type DaysOff } from './holidays.js';
 
 // Virtues the character trains (the "attributes" of the RPG)
 export const ATTRIBUTES: Record<Attribute, { label: string; icon: string; color: string; hint: string }> = {
@@ -171,6 +172,7 @@ export interface GameHabit {
     targetValue: number;
     goal: number;
     activeDays?: string | null;
+    daysOff?: DaysOff;
     minValue?: number | null;
 }
 
@@ -221,6 +223,9 @@ export const WEEKDAYS = [
     { day: 0, short: 'D', label: 'Dom' },
 ];
 export const WORKDAYS = '1,2,3,4,5';
+/** Mon–Fri except holidays and the user's days off. */
+export const WORKING_DAYS = `${WORKDAYS},L`;
+export const skipsDaysOff = (activeDays?: string | null) => !!activeDays && activeDays.split(',').includes('L');
 
 /** Weekdays (0=Sun..6=Sat) a daily habit is due on; null = every day. */
 export function parseActiveDays(activeDays?: string | null): number[] | null {
@@ -232,12 +237,13 @@ export function parseActiveDays(activeDays?: string | null): number[] | null {
 export function describeActiveDays(activeDays?: string | null) {
     const days = parseActiveDays(activeDays);
     if (!days) return 'Todos los días';
+    if (activeDays === WORKING_DAYS) return 'Días laborables';
     if ([...days].sort().join(',') === WORKDAYS) return 'Lun–Vie';
     return WEEKDAYS.filter(w => days.includes(w.day)).map(w => w.label).join(', ');
 }
 
 const UNIT_ES: Record<string, string> = {
-    minute: 'min', minutes: 'min', min: 'min', mins: 'min', times: 'veces', time: 'vez', pages: 'páginas', page: 'página',
+    minute: 'min', minutes: 'min', min: 'min', mins: 'min', minuto: 'min', minutos: 'min', times: 'veces', time: 'vez', pages: 'páginas', page: 'página',
     hours: 'h', hour: 'h', steps: 'pasos', glasses: 'vasos', liters: 'litros', km: 'km',
 };
 
@@ -280,7 +286,8 @@ export function describeHabit(habit: Pick<GameHabit, 'frequency' | 'metricType' 
 }
 
 /** Whether a daily habit is due on a YYYY-MM-DD date (rest days don't count as misses). */
-export function isActiveOn(habit: Pick<GameHabit, 'activeDays'>, date: string) {
+export function isActiveOn(habit: Pick<GameHabit, 'activeDays' | 'daysOff'>, date: string) {
+    if (skipsDaysOff(habit.activeDays) && isDayOff(date, habit.daysOff)) return false;
     const days = parseActiveDays(habit.activeDays);
     if (!days) return true;
     const [y, m, d] = date.split('-').map(Number);
@@ -305,6 +312,17 @@ export function resolveHabitValues(habit: GameHabit) {
 export function isLogCompleted(habit: Pick<GameHabit, 'metricType' | 'targetValue'>, value: number) {
     if (habit.metricType === 'boolean') return value >= 1;
     return value >= (habit.targetValue || 1);
+}
+
+/**
+ * How many of its N times a weekly/monthly habit got done, given the values logged in that week/month.
+ * With several times each day must reach the target by itself; with one, the whole period adds up.
+ */
+export function timesDone(habit: Pick<GameHabit, 'metricType' | 'targetValue' | 'goal'>, values: number[]) {
+    if (habit.metricType !== 'boolean' && (habit.goal || 1) === 1) {
+        return Math.floor(values.reduce((a, b) => a + b, 0) / (habit.targetValue || 1));
+    }
+    return values.filter(v => isLogCompleted(habit, v)).length;
 }
 
 export type LogTier = 'none' | 'partial' | 'minimum' | 'full';

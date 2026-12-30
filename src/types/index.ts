@@ -27,8 +27,9 @@ export interface Habit {
     customGold?: number | null;
     customHp?: number | null;
     minValue?: number | null; // numeric habits: minimum viable value (keeps streak, no reward)
-    activeDays?: string | null; // daily habits: "1,2,3,4,5" = weekdays only; null = every day
+    activeDays?: string | null; // daily habits: "1,2,3,4,5" = weekdays only, plus ",L" = skip non-working days; null = every day
     createdAt?: string;
+    daysOff?: Record<string, boolean>; // client only: the user's exceptions to the holiday calendar
 }
 
 export interface HabitLog {

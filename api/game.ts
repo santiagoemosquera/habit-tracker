@@ -1,7 +1,7 @@
 import { db } from '../src/db/index.js';
 import { rewards } from '../src/db/schema.js';
 import { eq, asc } from 'drizzle-orm';
-import { GameError, getPlayerState, judgeDays, listHistory, purchase, resetGame, setDifficultyMode } from '../src/game/engine.js';
+import { GameError, getPlayerState, judgeDays, listHistory, loadDaysOff, purchase, resetGame, setDaysOff, setDifficultyMode } from '../src/game/engine.js';
 
 // Single function for all game actions (Vercel Hobby allows max 12 functions).
 export default async function handler(req: any, res: any) {
@@ -32,6 +32,14 @@ export default async function handler(req: any, res: any) {
 
         if (action === 'settings' && req.method === 'POST') {
             return res.status(200).json({ game: await setDifficultyMode(req.body.mode) });
+        }
+
+        if (action === 'daysOff') {
+            if (req.method === 'GET') return res.status(200).json(await loadDaysOff());
+            if (req.method === 'POST') {
+                const { dates, off, today } = req.body;
+                return res.status(200).json(await setDaysOff(Array.isArray(dates) ? dates : [], !!off, today));
+            }
         }
 
         if (action === 'rewards') {

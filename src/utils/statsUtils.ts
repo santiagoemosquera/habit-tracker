@@ -1,7 +1,7 @@
 import { Habit, HabitLog } from '../types';
 import { startOfMonth, endOfMonth, eachDayOfInterval, eachWeekOfInterval, isSameDay, getWeek, endOfWeek, isSameMonth, format } from 'date-fns';
-import { parseLocalDate } from './dateHelpers';
-import { isActiveOn, isLogSatisfied } from '../game/rules';
+import { localDay, parseLocalDate } from './dateHelpers';
+import { isActiveOn, isLogSatisfied, timesDone } from '../game/rules';
 
 /**
  * Calculates the compliance percentage for a habit within a given month.
@@ -20,7 +20,7 @@ export const calculateMonthlyCompliance = (habit: Habit, logs: HabitLog[], refer
     if (habit.frequency === 'daily') {
         // Only days that already happened (and since the habit exists) count
         const today = new Date();
-        const created = habit.createdAt ? parseLocalDate(habit.createdAt.slice(0, 10)) : monthStart;
+        const created = habit.createdAt ? parseLocalDate(localDay(habit.createdAt)) : monthStart;
         const days = eachDayOfInterval({ start: monthStart, end: monthEnd })
             .filter(day => day <= today && day >= created && isActiveOn(habit, format(day, 'yyyy-MM-dd')));
         if (days.length === 0) return 0;
@@ -40,22 +40,11 @@ export const calculateMonthlyCompliance = (habit: Habit, logs: HabitLog[], refer
         const successfulWeeks = weeks.reduce((count, weekStart) => {
             const weekEnd = endOfWeek(weekStart, { weekStartsOn: 1 });
 
-            // Sum all values for this week (only filtering logs that fall in this week AND this month)
-            // Note: edge case where week starts in prev month or ends in next.
-            // We usually count activity for the week regardless of month boundary if we are strict about "weekly goal".
-            // However, to be strict "this month", maybe we only count logs in this month?
-            // "Gym 3x a week" -> Did I go 3 times this week? Yes. 
-            // Let's count totals for the week.
+            const values = logs
+                .filter(l => { const d = parseLocalDate(l.date); return d >= weekStart && d <= weekEnd; })
+                .map(l => l.value);
 
-            const weeklyTotal = logs.reduce((sum, log) => {
-                const d = parseLocalDate(log.date);
-                if (d >= weekStart && d <= weekEnd) {
-                    return sum + log.value; // Summing up completions logic (1 per boolean is 1)
-                }
-                return sum;
-            }, 0);
-
-            if (weeklyTotal >= habit.goal) {
+            if (timesDone(habit, values) >= (habit.goal || 1)) {
                 return count + 1;
             }
             return count;
@@ -65,8 +54,6 @@ export const calculateMonthlyCompliance = (habit: Habit, logs: HabitLog[], refer
     }
     else {
         // Monthly
-        // Just check total for month
-        const total = monthLogs.reduce((acc, l) => acc + l.value, 0);
-        return total >= habit.goal ? 100 : 0;
+        return timesDone(habit, monthLogs.map(l => l.value)) >= (habit.goal || 1) ? 100 : 0;
     }
 };

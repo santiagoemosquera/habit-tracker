@@ -1,7 +1,7 @@
 import { Habit, HabitLog } from '../types';
-import { differenceInDays, differenceInCalendarWeeks, differenceInCalendarMonths, parseISO, startOfDay, isSameDay, isSameWeek, isSameMonth, subDays, subWeeks, subMonths, format } from 'date-fns';
+import { differenceInDays, differenceInCalendarWeeks, differenceInCalendarMonths, startOfDay, isSameDay, isSameWeek, isSameMonth, subDays, subWeeks, subMonths, format } from 'date-fns';
 import { parseLocalDate } from './dateHelpers';
-import { isActiveOn, isLogSatisfied } from '../game/rules';
+import { isActiveOn, isLogSatisfied, timesDone } from '../game/rules';
 
 /** Current streak, counted backwards from `anchor` (today by default). */
 export function calculateStreak(habit: Habit, logs: HabitLog[], anchor: Date = new Date()): number {
@@ -29,41 +29,12 @@ export function calculateStreak(habit: Habit, logs: HabitLog[], anchor: Date = n
         }
         else if (habit.frequency === 'weekly') {
             // Find all logs for this week
-            const logsInWeek = habitLogs.filter(l => isSameWeek(parseISO(l.date), date, { weekStartsOn: 1 })); // Assuming Monday start
-            // Sum values? Or count successful days?
-            // Spec: "Una semana se considera 'completada' si se alcanza el objetivo semanal (ej: 3 de 3 veces)"
-            // This implies counting distinct days with action, or sum of value?
-            // "3 veces por semana" usually means 3 distinct days.
-            // "30 pgs per day" is daily. 
-            // If the goal is "3 times per week", we count how many logs exist in that week (or sum of booleans).
-            // If metric is numeric (e.g. run 10km per week), we sum the value.
-
-            // Interpretation:
-            // If metric is boolean/custom with goal (e.g. 3 times), we count entries.
-            // If metric is numeric (e.g. 500 mins), we sum values.
-            // Let's assume 'goal' is the frequency target (count of days) for boolean/custom.
-
-            if (habit.metricType === 'numeric') {
-                const sum = logsInWeek.reduce((acc, curr) => acc + curr.value, 0);
-                const weeklyTarget = (habit.targetValue || 1) * (habit.goal || 1);
-                return sum >= weeklyTarget;
-            } else {
-                // Boolean/Custom: Goal is "X times per week"
-                // We count unique days in that week that have activity
-                const uniqueDays = new Set(logsInWeek.map(l => startOfDay(parseISO(l.date)).toISOString())).size;
-                return uniqueDays >= (habit.goal || 1);
-            }
+            const logsInWeek = habitLogs.filter(l => isSameWeek(parseLocalDate(l.date), date, { weekStartsOn: 1 })); // Assuming Monday start
+            return timesDone(habit, logsInWeek.map(l => l.value)) >= (habit.goal || 1);
         }
         else if (habit.frequency === 'monthly') {
-            const logsInMonth = habitLogs.filter(l => isSameMonth(parseISO(l.date), date));
-            if (habit.metricType === 'numeric') {
-                const sum = logsInMonth.reduce((acc, curr) => acc + curr.value, 0);
-                const monthlyTarget = (habit.targetValue || 1) * (habit.goal || 1);
-                return sum >= monthlyTarget;
-            } else {
-                const uniqueDays = new Set(logsInMonth.map(l => startOfDay(parseISO(l.date)).toISOString())).size;
-                return uniqueDays >= (habit.goal || 1);
-            }
+            const logsInMonth = habitLogs.filter(l => isSameMonth(parseLocalDate(l.date), date));
+            return timesDone(habit, logsInMonth.map(l => l.value)) >= (habit.goal || 1);
         }
         return false;
     };

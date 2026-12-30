@@ -1,7 +1,9 @@
 import { addDays, differenceInCalendarDays, endOfMonth, endOfQuarter, endOfWeek, format, getQuarter, startOfMonth, startOfQuarter, startOfWeek, subDays, subMonths, subQuarters, subWeeks } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Habit } from '../types';
-import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isLogSatisfied, logTier, unitLabel } from '../game/rules';
+import { localDay } from './dateHelpers';
+import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isLogSatisfied, logTier, skipsDaysOff, timesDone, unitLabel } from '../game/rules';
+import { holidayName, isDayOff } from '../game/holidays';
 
 export type TableView = 'day' | 'week' | 'month' | 'quarter';
 export type Tone = 'good' | 'mid' | 'bad' | 'pending' | 'empty';
@@ -50,7 +52,7 @@ export function buildPeriods(view: TableView, opts: { today: Date; days: number;
 
 /** Day a habit starts counting: its creation, or its first log if that was backfilled earlier. */
 export function habitStart(habit: Habit, values: Map<string, number>): string {
-    let start = habit.createdAt ? habit.createdAt.slice(0, 10) : '9999-12-31';
+    let start = habit.createdAt ? localDay(habit.createdAt) : '9999-12-31';
     for (const d of values.keys()) start = minStr(start, d);
     return start;
 }
@@ -80,7 +82,7 @@ export function dayCell(habit: Habit, values: Map<string, number>, date: string,
     const tier = logTier(habit, value);
     if (tier === 'full') return { tone: 'good', text, title: 'Cumplido' };
     if (tier === 'minimum') return { tone: 'mid', text, title: 'Mínimo viable' };
-    if (!isActiveOn(habit, date)) return { ...EMPTY, text: value > 0 ? text : '', title: 'Día libre' };
+    if (!isActiveOn(habit, date)) return { ...EMPTY, text: value > 0 ? text : '', title: skipsDaysOff(habit.activeDays) && isDayOff(date, habit.daysOff) ? `No laborable${holidayName(date) ? `: ${holidayName(date)}` : ''}` : 'Día libre' };
     if (date === today) return { tone: 'pending', text: value > 0 ? text : '·', title: 'Pendiente' };
     return { tone: 'bad', text, title: 'No cumplido' };
 }
@@ -93,12 +95,14 @@ export function periodCell(habit: Habit, values: Map<string, number>, period: Pi
     const to = minStr(period.to, today);
     if (from > to) return EMPTY;
 
+    const amounts: number[] = [];
     let days = 0, due = 0, done = 0, total = 0, logged = 0, clean = 0;
     for (let d = parse(from); iso(d) <= to; d = addDays(d, 1)) {
         const date = iso(d);
         const value = values.get(date) ?? 0;
         days++;
         total += value;
+        amounts.push(value);
         if (value > 0) logged++; else clean++;
         const ok = isLogSatisfied(habit, value);
         if (ok) done++;
@@ -124,22 +128,63 @@ export function periodCell(habit: Habit, values: Map<string, number>, period: Pi
     const goal = habit.goal || 1;
     const own = differenceInCalendarDays(parse(period.to), parse(period.from)) + 1 <= Math.ceil(cycle);
     const target = habit.targetValue || 1;
-    const times = habit.metricType === 'boolean' ? logged : Math.floor(total / target);
+    const times = timesDone(habit, amounts);
     const expected = own ? goal : Math.max(1, Math.round(goal * days / cycle));
     const title = `${times} de ${expected} ${expected === 1 ? 'vez' : 'veces'}`;
     if (!own) return { tone: toneFor(times / expected), text: `${times}/${expected}`, title };
 
     const text = amount !== undefined && goal === 1 ? amount : goal === 1 ? (times ? '✓' : '✗') : `${times}/${goal}`;
-    if (times >= goal) return { tone: 'good', text, title: 'Cumplido' };
+    const sub = goal > 1 && total > 0 ? amount : undefined;
+    if (times >= goal) return { tone: 'good', text, sub, title: 'Cumplido' };
     // Still time left, or the habit started halfway through
-    if (period.to >= today || from > period.from) return { tone: 'pending', text: total > 0 ? text : '·', title: 'Pendiente' };
-    const ratio = habit.metricType === 'boolean' ? times / goal : total / (target * goal);
-    return { tone: ratio >= 0.5 ? 'mid' : 'bad', text, title: 'No cumplido' };
+    if (period.to >= today || from > period.from) return { tone: 'pending', text: total > 0 ? text : '·', sub, title: 'Pendiente' };
+    const ratio = habit.metricType === 'boolean' || goal > 1 ? times / goal : total / (target * goal);
+    return { tone: ratio >= 0.5 ? 'mid' : 'bad', text, sub, title: 'No cumplido' };
 }
 
-/** Weekly habits only show in the weekly view and monthly ones in the monthly view; daily ones show everywhere. */
+/** One day of a "N times per week/month" habit: a missing day isn't a failure, it's just not one of the N. */
+export function sessionCell(habit: Habit, value: number): Cell {
+    if (value <= 0) return { tone: 'pending', text: '·', title: 'Sin registro' };
+    const text = habit.metricType === 'boolean' ? '✓' : formatAmount(value, habit.unit);
+    return logTier(habit, value) === 'full'
+        ? { tone: 'good', text, title: 'Cuenta como una vez' }
+        : { tone: 'mid', text, title: `No llega a ${formatAmount(habit.targetValue, habit.unit)}` };
+}
+
+/** Times done over any range, without judging it against a goal. */
+export function sessionTotal(habit: Habit, values: Map<string, number>, from: string, to: string): Cell {
+    const inRange = [...values].filter(([d]) => d >= from && d <= to).map(([, v]) => v);
+    const times = timesDone(habit, inRange);
+    const label = `${times} ${times === 1 ? 'vez' : 'veces'}`;
+    return { tone: 'pending', text: label, sub: habit.metricType === 'boolean' ? undefined : formatAmount(inRange.reduce((a, b) => a + b, 0), habit.unit), title: label };
+}
+
+/** Progress in the current week/month: "1/3 esta semana". */
+export function sessionProgress(habit: Habit, values: Map<string, number>, today: string): string {
+    const now = parse(today);
+    const weekly = habit.frequency === 'weekly';
+    const from = iso(weekly ? startOfWeek(now, WEEK) : startOfMonth(now));
+    const to = iso(weekly ? endOfWeek(now, WEEK) : endOfMonth(now));
+    const times = timesDone(habit, [...values].filter(([d]) => d >= from && d <= to).map(([, v]) => v));
+    return `${times}/${habit.goal} ${weekly ? 'esta semana' : 'este mes'}`;
+}
+
+/** Days of a period that can be logged, newest first. */
+export function loggableDays(period: Pick<Period, 'from' | 'to'>, today: string): Period[] {
+    const days: Period[] = [];
+    for (let d = parse(minStr(period.to, today)); iso(d) >= period.from; d = subDays(d, 1)) days.push(dayPeriod(d));
+    return days;
+}
+
+/** Habits done N times per week/month are logged day by day. */
+export const isSessionHabit = (habit: Habit) => !isBadHabit(habit) && habit.frequency !== 'daily' && (habit.goal || 1) > 1;
+
+/**
+ * Weekly habits show in the weekly view and monthly ones in the monthly view, plus the daily view when they are done
+ * several times (each time happens on a day). Daily ones show everywhere.
+ */
 export const showsIn = (habit: Habit, view: TableView) =>
-    isBadHabit(habit) || habit.frequency === 'daily' || habit.frequency === (view === 'week' ? 'weekly' : view === 'month' ? 'monthly' : null);
+    isBadHabit(habit) || habit.frequency === 'daily' || (view === 'day' && isSessionHabit(habit)) || habit.frequency === (view === 'week' ? 'weekly' : view === 'month' ? 'monthly' : null);
 
 /** Log writes that leave `value` as the period's total: all of it on one day (the last logged one, else the latest possible). */
 export function periodEdits(values: Map<string, number>, period: Pick<Period, 'from' | 'to'>, today: string, value: number) {

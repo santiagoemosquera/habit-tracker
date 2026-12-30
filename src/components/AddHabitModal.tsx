@@ -5,7 +5,7 @@ import { X, Check, Swords, Skull, SlidersHorizontal } from 'lucide-react';
 import { cn } from '../utils/cn';
 import type { Attribute, HabitKind } from '../types/game';
 import {
-    ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, attributeForTags, habitTags, toAttribute, parseActiveDays, resolveHabitValues,
+    ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, WORKING_DAYS, skipsDaysOff, attributeForTags, habitTags, toAttribute, parseActiveDays, resolveHabitValues,
     DURATION_UNIT, amountText, isDuration, parseAmount,
 } from '../game/rules';
 import { TagInput } from './TagChips';
@@ -51,13 +51,16 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
 
     const [activeDays, setActiveDays] = useState<number[] | null>(parseActiveDays(initialHabit?.activeDays));
 
+    const [workingOnly, setWorkingOnly] = useState(skipsDaysOff(initialHabit?.activeDays));
+
     const toggleDay = (day: number) => {
         const current = activeDays ?? WEEKDAYS.map(w => w.day);
         const next = current.includes(day) ? current.filter(d => d !== day) : [...current, day];
         if (next.length === 0) return;
         setActiveDays(next.length === 7 ? null : next);
+        setWorkingOnly(false);
     };
-    const activeDaysStr = activeDays ? [...activeDays].sort().join(',') : null;
+    const activeDaysStr = workingOnly ? WORKING_DAYS : activeDays ? [...activeDays].sort().join(',') : null;
 
     const changeMetric = (next: string) => {
         const toDuration = next === 'duration';
@@ -226,13 +229,17 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                             <div className="flex items-center justify-between mb-2">
                                 <label className="text-sm font-bold text-slate-700">¿Qué días?</label>
                                 <div className="flex gap-1 text-xs font-bold">
-                                    <button type="button" onClick={() => setActiveDays(null)}
+                                    <button type="button" onClick={() => { setActiveDays(null); setWorkingOnly(false); }}
                                         className={cn("px-2 py-1 rounded-md", activeDaysStr === null ? "bg-indigo-50 text-indigo-700" : "text-slate-400 hover:text-slate-600")}>
                                         Todos
                                     </button>
-                                    <button type="button" onClick={() => setActiveDays(WORKDAYS.split(',').map(Number))}
+                                    <button type="button" onClick={() => { setActiveDays(WORKDAYS.split(',').map(Number)); setWorkingOnly(false); }}
                                         className={cn("px-2 py-1 rounded-md", activeDaysStr === WORKDAYS ? "bg-indigo-50 text-indigo-700" : "text-slate-400 hover:text-slate-600")}>
                                         Lun–Vie
+                                    </button>
+                                    <button type="button" onClick={() => { setActiveDays(WORKDAYS.split(',').map(Number)); setWorkingOnly(true); }}
+                                        className={cn("px-2 py-1 rounded-md", workingOnly ? "bg-indigo-50 text-indigo-700" : "text-slate-400 hover:text-slate-600")}>
+                                        Laborables
                                     </button>
                                 </div>
                             </div>
@@ -248,7 +255,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                                     );
                                 })}
                             </div>
-                            {activeDays && <p className="mt-1.5 text-xs text-slate-400">Los días libres no cuentan como incumplidos ni cortan la racha.</p>}
+                            {activeDays && <p className="mt-1.5 text-xs text-slate-400">{workingOnly ? 'Lunes a viernes, salvo feriados y los días no laborables que cargues en Hábitos. ' : ''}Los días libres no cuentan como incumplidos ni cortan la racha.</p>}
                         </div>
                     )}
 
