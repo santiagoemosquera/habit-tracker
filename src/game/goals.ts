@@ -2,7 +2,7 @@
 import { db } from '../db/index.js';
 import { goals, goalMetrics, goalCheckins, goalMilestones, habits, habitLogs, quests } from '../db/schema.js';
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
-import { average, isLogCompleted, metricProgress, toAttributes } from './rules.js';
+import { WEIGHT_SCALE, average, isLogCompleted, metricProgress, toAttributes } from './rules.js';
 import type { Goal, GoalMetric } from '../types/game';
 
 type MetricRow = typeof goalMetrics.$inferSelect;
@@ -28,7 +28,8 @@ export async function loadGoals(ids?: string[]): Promise<Goal[]> {
     const metricIds = metrics.map(m => m.id);
     const habitIds = [...new Set(metrics.filter(m => m.kind === 'habit' && m.habitId).map(m => m.habitId!))];
     const years = goalRows.map(g => g.year);
-    const from = `${Math.min(...years)}-01-01`;
+    // Weight progress is measured from the first weigh-in, which can be older than the goal's year
+    const from = metrics.some(m => m.habitMode === 'latest') ? '2000-01-01' : `${Math.min(...years)}-01-01`;
     const to = `${Math.max(...years)}-12-31`;
 
     const [checkins, milestones, habitRows, logs] = await Promise.all([
@@ -56,9 +57,20 @@ export async function loadGoals(ids?: string[]): Promise<Goal[]> {
             const mMilestones = milestones.filter(s => s.metricId === m.id);
             let current = 0;
             let progress = 0;
+            let startValue = m.startValue;
+            let points = mCheckins;
             if (m.kind === 'checklist') {
                 current = mMilestones.filter(s => s.done).length;
                 progress = mMilestones.length ? current / mMilestones.length : 0;
+            } else if (m.kind === 'habit' && m.habitMode === 'latest') {
+                points = logs.filter(l => l.habitId === m.habitId && l.value > 0 && l.date <= `${goal.year}-12-31`)
+                    .sort((a, b) => a.date.localeCompare(b.date))
+                    .map(l => ({ id: l.date, metricId: m.id, date: l.date, value: l.value / WEIGHT_SCALE, note: null, createdAt: m.createdAt }));
+                if (points.length > 0) {
+                    startValue = points[0].value;
+                    current = points[points.length - 1].value;
+                    progress = metricProgress(startValue, m.targetValue, current);
+                }
             } else if (m.kind === 'habit') {
                 current = habitValue(m, goal.year, habitRows.find(h => h.id === m.habitId), logs);
                 progress = metricProgress(0, m.targetValue, current);
@@ -70,7 +82,7 @@ export async function loadGoals(ids?: string[]): Promise<Goal[]> {
                 ...m,
                 kind: m.kind as GoalMetric['kind'],
                 habitMode: m.habitMode as GoalMetric['habitMode'],
-                current, progress, checkins: mCheckins, milestones: mMilestones,
+                startValue, current, progress, checkins: points, milestones: mMilestones,
             };
         });
 

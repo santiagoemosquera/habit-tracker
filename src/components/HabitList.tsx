@@ -3,9 +3,8 @@ import { useHabits } from '../context/HabitContext';
 import HabitCard from './HabitCard';
 import BadHabitCard from './BadHabitCard';
 import HabitTable from './HabitTable';
-import DaysOffModal from './DaysOffModal';
-import { CalendarOff, Check, Edit2, LayoutGrid, Skull, Table2, Trash2, X } from 'lucide-react';
-import { habitTags, skipsDaysOff } from '../game/rules';
+import { Check, Edit2, LayoutGrid, Skull, Table2, Trash2, X } from 'lucide-react';
+import { habitTags } from '../game/rules';
 import { cn } from '../utils/cn';
 import type { Habit } from '../types';
 
@@ -18,7 +17,6 @@ const HabitList: React.FC = () => {
     const { habits, allTags, renameTag, removeTag, reorderHabits } = useHabits();
     const [filter, setFilter] = useState<string | null>(() => localStorage.getItem(FILTER_KEY));
     const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem(LAYOUT_KEY) === 'cards' ? 'cards' : 'table'));
-    const [showDaysOff, setShowDaysOff] = useState(false);
     const [renaming, setRenaming] = useState(false);
     const [renameValue, setRenameValue] = useState('');
     const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -123,7 +121,6 @@ const HabitList: React.FC = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-3">
             <div className="flex w-fit bg-slate-100 dark:bg-zinc-800 rounded-xl p-1">
                 {([['table', 'Tabla', Table2], ['cards', 'Tarjetas', LayoutGrid]] as const).map(([key, label, Icon]) => (
                     <button
@@ -139,13 +136,6 @@ const HabitList: React.FC = () => {
                     </button>
                 ))}
             </div>
-            {goodHabits.some(h => skipsDaysOff(h.activeDays)) && (
-                <button onClick={() => setShowDaysOff(true)} className="flex items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-indigo-600">
-                    <CalendarOff size={16} /> Días no laborables
-                </button>
-            )}
-            </div>
-            {showDaysOff && <DaysOffModal onClose={() => setShowDaysOff(false)} />}
 
             {/* Tag filters */}
             {(allTags.length > 0 || untaggedCount > 0) && (

@@ -134,7 +134,7 @@ export const goalMetrics = pgTable("goal_metrics", {
     kind: text("kind").notNull(), // habit | manual | checklist
     label: text("label").notNull(),
     habitId: uuid("habit_id").references(() => habits.id, { onDelete: 'set null' }),
-    habitMode: text("habit_mode"), // sum | days
+    habitMode: text("habit_mode"), // sum | days | latest
     startValue: doublePrecision("start_value").notNull().default(0),
     targetValue: doublePrecision("target_value"),
     unit: text("unit"),

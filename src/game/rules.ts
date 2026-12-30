@@ -170,6 +170,7 @@ export interface GameHabit {
     frequency: string;
     metricType: string;
     targetValue: number;
+    unit?: string | null;
     goal: number;
     activeDays?: string | null;
     daysOff?: DaysOff;
@@ -244,7 +245,7 @@ export function describeActiveDays(activeDays?: string | null) {
 
 const UNIT_ES: Record<string, string> = {
     minute: 'min', minutes: 'min', min: 'min', mins: 'min', minuto: 'min', minutos: 'min', times: 'veces', time: 'vez', pages: 'páginas', page: 'página',
-    hours: 'h', hour: 'h', steps: 'pasos', glasses: 'vasos', liters: 'litros', km: 'km',
+    hours: 'h', hour: 'h', steps: 'pasos', glasses: 'vasos', liters: 'litros', km: 'km', 'kg (peso)': 'kg',
 };
 
 /** Short Spanish label for a habit unit ("minutes" → "min"). */
@@ -254,14 +255,26 @@ export const unitLabel = (unit?: string | null) => (unit ? UNIT_ES[unit.trim().t
 export const DURATION_UNIT = 'h:mm';
 export const isDuration = (unit?: string | null) => unit === DURATION_UNIT;
 
-/** Editable text of a value: 450 → "7:30" for durations, plain number otherwise. */
+/** Unit of body-weight habits: values are stored in 100 g steps (725 = 72,5 kg). Any weigh-in counts as done. */
+export const WEIGHT_UNIT = 'kg (peso)';
+export const WEIGHT_SCALE = 10;
+export const isWeight = (unit?: string | null) => unit === WEIGHT_UNIT;
+/** Values typed as text ("7:30", "72,5") instead of whole numbers. */
+export const isTypedText = (unit?: string | null) => isDuration(unit) || isWeight(unit);
+
+/** Editable text of a value: 450 → "7:30" for durations, 725 → "72,5" for weight, plain number otherwise. */
 export const amountText = (value: number, unit?: string | null) =>
-    isDuration(unit) ? `${Math.floor(value / 60)}:${String(Math.round(value % 60)).padStart(2, '0')}` : String(value);
+    isWeight(unit) ? String(value / WEIGHT_SCALE).replace('.', ',')
+    : isDuration(unit) ? `${Math.floor(value / 60)}:${String(Math.round(value % 60)).padStart(2, '0')}` : String(value);
 
 /** Reads what was typed: "7:30", "7.30", "730" or "7" (hours) for durations. Empty is 0; null if not understood. */
 export function parseAmount(text: string, unit?: string | null): number | null {
     const t = text.trim();
     if (t === '') return 0;
+    if (isWeight(unit)) {
+        const kg = /^\d{1,3}([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : NaN;
+        return kg === 0 ? 0 : kg >= 20 && kg <= 300 ? Math.round(kg * WEIGHT_SCALE) : null;
+    }
     if (!isDuration(unit)) {
         const n = Math.round(Number(t.replace(',', '.')));
         return Number.isFinite(n) && n >= 0 ? n : null;
@@ -274,7 +287,7 @@ export function parseAmount(text: string, unit?: string | null): number | null {
 
 /** "Lun–Vie · 15 min", "Todos los días", "3 veces por semana". */
 export function describeHabit(habit: Pick<GameHabit, 'frequency' | 'metricType' | 'targetValue' | 'goal' | 'activeDays'> & { unit?: string | null }) {
-    const target = habit.metricType === 'boolean' ? ''
+    const target = habit.metricType === 'boolean' || isWeight(habit.unit) ? ''
         : isDuration(habit.unit) ? `${amountText(habit.targetValue, habit.unit)} h` : `${habit.targetValue} ${unitLabel(habit.unit)}`.trim();
     if (habit.frequency === 'daily') {
         const days = describeActiveDays(habit.activeDays);
@@ -347,8 +360,8 @@ export const isLogSatisfied = (habit: Pick<GameHabit, 'metricType' | 'targetValu
 };
 
 /** Extra share of the base reward for going past the target (0..OVERACHIEVE_CAP). */
-export function overachieveRatio(habit: Pick<GameHabit, 'metricType' | 'targetValue'>, value: number) {
-    if (habit.metricType === 'boolean') return 0;
+export function overachieveRatio(habit: Pick<GameHabit, 'metricType' | 'targetValue' | 'unit'>, value: number) {
+    if (habit.metricType === 'boolean' || isWeight(habit.unit)) return 0;
     const target = habit.targetValue || 1;
     const extra = value - target;
     return extra > 0 ? Math.min(OVERACHIEVE_CAP, OVERACHIEVE_RATE * (extra / target)) : 0;

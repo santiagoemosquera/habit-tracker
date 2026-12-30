@@ -125,7 +125,7 @@ export interface Quest {
 // --- Yearly goals ---
 
 export type GoalMetricKind = 'habit' | 'manual' | 'checklist';
-export type HabitMetricMode = 'sum' | 'days';
+export type HabitMetricMode = 'sum' | 'days' | 'latest'; // latest: last weigh-in
 
 export interface GoalCheckin {
     id: string;

@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutList, Scroll, Store, Target, User } from 'lucide-react';
+import { LayoutList, Scroll, Settings, Store, Target, User } from 'lucide-react';
 import { cn } from '../utils/cn';
 
 const NAV_ITEMS = [
@@ -8,6 +8,7 @@ const NAV_ITEMS = [
     { to: '/misiones', label: 'Misiones', icon: Scroll },
     { to: '/tienda', label: 'Tienda', icon: Store },
     { to: '/personaje', label: 'Personaje', icon: User },
+    { to: '/configuracion', label: 'Configuración', icon: Settings },
 ];
 
 /** Tabs under the HUD on desktop; a bottom tab bar (thumb reach) on phones. */
@@ -24,7 +25,7 @@ const TopNav = () => (
                     to={to}
                     className={({ isActive }) =>
                         cn(
-                            "flex-1 md:flex-none flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 py-2 md:px-5 md:rounded-xl transition-all font-bold text-[11px] md:text-sm",
+                            "flex-auto md:flex-none flex flex-col md:flex-row items-center justify-center gap-0.5 md:gap-2 py-2 md:px-4 md:rounded-xl transition-all font-bold text-[11px] md:text-sm",
                             isActive
                                 ? "text-indigo-600 dark:text-indigo-400 md:bg-white md:dark:bg-zinc-800 md:shadow-sm"
                                 : "text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"

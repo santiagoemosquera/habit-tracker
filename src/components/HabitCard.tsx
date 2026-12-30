@@ -11,7 +11,7 @@ import MonthCalendar from './CalendarView';
 import AddHabitModal from './AddHabitModal';
 import DeltaChips from './game/DeltaChips';
 import { useGame } from '../context/GameContext';
-import { amountText, isDuration, parseAmount, describeHabit, expectedHabitReward, unitLabel, habitTags, isActiveOn, logTier, minimumOf } from '../game/rules';
+import { amountText, isDuration, isTypedText, isWeight, parseAmount, describeHabit, expectedHabitReward, unitLabel, habitTags, isActiveOn, logTier, minimumOf } from '../game/rules';
 import { TagChips } from './TagChips';
 
 interface HabitCardProps {
@@ -44,6 +44,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
     const displayedVal = logForDate ? logForDate.value : 0;
     const tier = logTier(habit, displayedVal);
     const minimum = minimumOf(habit);
+    const weight = isWeight(habit.unit); // just the number: no target, steps or extra
     const step = isDuration(habit.unit) ? 15 : 1;
 
     // Reward shown on the card: what the current value is worth, or the target reward if not reached yet
@@ -51,7 +52,7 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
         habit, player?.combo ?? 0, player?.mode ?? 'normal',
         Math.max(displayedVal, habit.metricType === 'boolean' ? 1 : habit.targetValue || 1),
     );
-    const extraPct = habit.metricType !== 'boolean' && displayedVal > habit.targetValue
+    const extraPct = !weight && habit.metricType !== 'boolean' && displayedVal > habit.targetValue
         ? Math.round(((displayedVal - habit.targetValue) / habit.targetValue) * 100) : 0;
 
     const handleToggle = (e: React.MouseEvent) => {
@@ -212,28 +213,29 @@ const HabitCard: React.FC<HabitCardProps> = ({ habit, onDragStart, onDragOver, o
                 {habit.metricType !== 'boolean' && (
                     <div className="mt-4" onClick={e => e.stopPropagation()}>
                         <div className="flex items-center justify-between bg-slate-100 dark:bg-zinc-800 rounded-xl p-1">
-                            <button onClick={handleDecrement} className="p-2 hover:bg-white dark:hover:bg-zinc-700 rounded-lg transition-colors text-slate-600 dark:text-slate-300 disabled:opacity-50" disabled={displayedVal <= 0}>
+                            {!weight && <button onClick={handleDecrement} className="p-2 hover:bg-white dark:hover:bg-zinc-700 rounded-lg transition-colors text-slate-600 dark:text-slate-300 disabled:opacity-50" disabled={displayedVal <= 0}>
                                 <Minus size={16} />
-                            </button>
+                            </button>}
 
-                            <div className="flex items-center gap-4">
+                            <div className={cn("flex items-center gap-4", weight && "mx-auto")}>
                                 <div className="flex items-baseline gap-1">
                                     <input
-                                        type={isDuration(habit.unit) ? 'text' : 'number'}
-                                        inputMode="numeric"
+                                        type={isTypedText(habit.unit) ? 'text' : 'number'}
+                                        inputMode={weight ? 'decimal' : 'numeric'}
+                                        aria-label={habit.name}
                                         value={inputValue}
                                         onChange={(e) => setInputValue(e.target.value)}
                                         onBlur={handleInputBlur}
                                         onKeyDown={handleInputKeyDown}
                                         className="font-bold text-xl text-slate-800 dark:text-slate-100 w-16 text-center bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none transition-colors"
                                     />
-                                    <span className="text-xs text-slate-500 dark:text-slate-400">/ {amountText(habit.targetValue, habit.unit)} {isDuration(habit.unit) ? 'h' : unitLabel(habit.unit)}</span>
+                                    <span className="text-xs text-slate-500 dark:text-slate-400">{weight ? 'kg' : `/ ${amountText(habit.targetValue, habit.unit)} ${isDuration(habit.unit) ? 'h' : unitLabel(habit.unit)}`}</span>
                                 </div>
                             </div>
 
-                            <button onClick={handleIncrement} className="p-2 hover:bg-white dark:hover:bg-zinc-700 rounded-lg transition-colors text-slate-600 dark:text-slate-300">
+                            {!weight && <button onClick={handleIncrement} className="p-2 hover:bg-white dark:hover:bg-zinc-700 rounded-lg transition-colors text-slate-600 dark:text-slate-300">
                                 <Plus size={16} />
-                            </button>
+                            </button>}
                         </div>
 
                         <div className="mt-2 flex items-center gap-2">

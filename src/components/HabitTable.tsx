@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useHabits } from '../context/HabitContext';
-import { amountText, habitTags, isBadHabit, isDuration, parseAmount } from '../game/rules';
+import { amountText, habitTags, isBadHabit, isTypedText, isWeight, parseAmount } from '../game/rules';
 import { X } from 'lucide-react';
 import { buildPeriods, dayCell, formatAmount, habitStart, isSessionHabit, loggableDays, sessionProgress, sessionTotal, periodCell, periodEdits, sessionCell, showsIn, type Cell, type Period, type TableView, type Tone } from '../utils/habitTable';
 import { cn } from '../utils/cn';
@@ -64,12 +64,12 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
             ) : (
                 <input
                     autoFocus
-                    type={isDuration(habit.unit) ? 'text' : 'number'}
-                    inputMode="numeric"
+                    type={isTypedText(habit.unit) ? 'text' : 'number'}
+                    inputMode={isWeight(habit.unit) ? 'decimal' : 'numeric'}
                     min={0}
                     step={1}
                     value={draft}
-                    placeholder={isDuration(habit.unit) ? '7:30' : '0'}
+                    placeholder={isWeight(habit.unit) ? '72,5' : isTypedText(habit.unit) ? '7:30' : '0'}
                     aria-invalid={invalid}
                     aria-label={label}
                     onChange={e => setDraft(e.target.value)}
@@ -100,7 +100,7 @@ const PeriodEditor: React.FC<{ habit: Habit; period: Period; values: Map<string,
                 <div className="flex items-start justify-between gap-3">
                     <div>
                         <h3 className="text-lg font-bold leading-snug text-slate-900 dark:text-white">{habit.name}</h3>
-                        <p className="text-sm text-slate-500">{period.label} · {summary.text === '·' ? `0/${habit.goal}` : summary.text} veces{boolean ? '' : ` de ${formatAmount(habit.targetValue, habit.unit)}`}</p>
+                        <p className="text-sm text-slate-500">{period.label} · {summary.text === '·' ? `0/${habit.goal}` : summary.text} veces{boolean || isWeight(habit.unit) ? '' : ` de ${formatAmount(habit.targetValue, habit.unit)}`}</p>
                     </div>
                     <button onClick={onClose} aria-label="Cerrar" className="p-2 -mr-2 -mt-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800"><X size={18} /></button>
                 </div>

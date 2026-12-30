@@ -2,7 +2,7 @@ import { addDays, differenceInCalendarDays, endOfMonth, endOfQuarter, endOfWeek,
 import { es } from 'date-fns/locale';
 import type { Habit } from '../types';
 import { localDay } from './dateHelpers';
-import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isLogSatisfied, logTier, skipsDaysOff, timesDone, unitLabel } from '../game/rules';
+import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isWeight, isLogSatisfied, logTier, skipsDaysOff, timesDone, unitLabel } from '../game/rules';
 import { holidayName, isDayOff } from '../game/holidays';
 
 export type TableView = 'day' | 'week' | 'month' | 'quarter';
@@ -59,10 +59,20 @@ export function habitStart(habit: Habit, values: Map<string, number>): string {
 
 export function formatAmount(value: number, unit?: string | null): string {
     if (isDuration(unit)) return amountText(value, unit);
+    if (isWeight(unit)) return `${amountText(value, unit)} kg`;
     const u = unitLabel(unit);
     if (u !== 'min' || value < 60) return `${value} ${u}`.trim();
     const m = value % 60;
     return `${Math.floor(value / 60)} h${m ? ` ${m}` : ''}`;
+}
+
+/** Several logs in one figure: the average for weight, the total otherwise. */
+function combined(habit: Habit, amounts: number[]): string | undefined {
+    if (habit.metricType === 'boolean') return undefined;
+    const total = amounts.reduce((a, b) => a + b, 0);
+    if (!isWeight(habit.unit)) return formatAmount(total, habit.unit);
+    const logged = amounts.filter(v => v > 0).length;
+    return logged ? formatAmount(Math.round(total / logged), habit.unit) : undefined;
 }
 
 const EMPTY: Cell = { tone: 'empty', text: '', title: 'Sin datos' };
@@ -78,7 +88,7 @@ export function dayCell(habit: Habit, values: Map<string, number>, date: string,
     }
 
     const boolean = habit.metricType === 'boolean';
-    const text = boolean ? (value >= 1 ? '✓' : '✗') : formatAmount(value, habit.unit);
+    const text = boolean || (isWeight(habit.unit) && value <= 0) ? (value >= 1 ? '✓' : '✗') : formatAmount(value, habit.unit);
     const tier = logTier(habit, value);
     if (tier === 'full') return { tone: 'good', text, title: 'Cumplido' };
     if (tier === 'minimum') return { tone: 'mid', text, title: 'Mínimo viable' };
@@ -114,13 +124,13 @@ export function periodCell(habit: Habit, values: Map<string, number>, period: Pi
         return { tone: total === 0 ? 'good' : clean / days >= COMBO_THRESHOLD ? 'mid' : 'bad', text: String(total), sub: `${clean}/${days} limpios`, title };
     }
 
-    const amount = habit.metricType === 'boolean' ? undefined : formatAmount(total, habit.unit);
+    const amount = combined(habit, amounts);
     if (habit.frequency === 'daily') {
         if (due === 0) return { tone: 'pending', text: '·', sub: amount, title: 'Pendiente' };
         const pct = Math.round((done / due) * 100);
         // For hours (sleep, work) the daily average says more than the sum
         const average = isDuration(habit.unit) && logged > 0 ? `prom. ${amountText(Math.round(total / logged), habit.unit)}` : undefined;
-        return { tone: toneFor(done / due), text: `${done}/${due}`, sub: average ?? amount ?? `${pct}%`, title: `${done} de ${due} días (${pct}%)${amount ? ` · ${amount} en total` : ''}` };
+        return { tone: toneFor(done / due), text: `${done}/${due}`, sub: average ?? amount ?? `${pct}%`, title: `${done} de ${due} días (${pct}%)${amount ? ` · ${amount} ${isWeight(habit.unit) ? 'de promedio' : 'en total'}` : ''}` };
     }
 
     // "N times per week/month": judged against the goal of its own week/month, prorated over longer ranges
@@ -156,7 +166,7 @@ export function sessionTotal(habit: Habit, values: Map<string, number>, from: st
     const inRange = [...values].filter(([d]) => d >= from && d <= to).map(([, v]) => v);
     const times = timesDone(habit, inRange);
     const label = `${times} ${times === 1 ? 'vez' : 'veces'}`;
-    return { tone: 'pending', text: label, sub: habit.metricType === 'boolean' ? undefined : formatAmount(inRange.reduce((a, b) => a + b, 0), habit.unit), title: label };
+    return { tone: 'pending', text: label, sub: combined(habit, inRange), title: label };
 }
 
 /** Progress in the current week/month: "1/3 esta semana". */

@@ -9,7 +9,7 @@ import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } f
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import { useHabits } from '../context/HabitContext';
-import { ATTRIBUTES, ATTRIBUTE_KEYS, average, isDuration, yearElapsed } from '../game/rules';
+import { ATTRIBUTES, ATTRIBUTE_KEYS, average, isDuration, isWeight, yearElapsed } from '../game/rules';
 import type { Attribute, Goal, GoalMetric, GoalMetricInput, GoalMetricKind, HabitMetricMode } from '../types/game';
 import { parseLocalDate } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
@@ -84,7 +84,7 @@ const unitName = (unit?: string | null) => (isDuration(unit) ? 'minutos' : unit)
 
 /** What it takes from now on to reach a numeric target by the end of the year. */
 function neededPace(metric: GoalMetric, year: number) {
-    if (metric.kind !== 'habit' || metric.targetValue == null) return null;
+    if (metric.kind !== 'habit' || metric.habitMode === 'latest' || metric.targetValue == null) return null;
     const remaining = metric.targetValue - metric.current;
     if (remaining <= 0) return null;
     const now = new Date();
@@ -208,8 +208,9 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
 
     const habit = goodHabits.find(h => h.id === habitId);
     const numericHabit = habit && habit.metricType !== 'boolean';
-    const mode: HabitMetricMode = numericHabit ? habitMode : 'days';
-    const habitUnit = mode === 'days' ? 'días' : unitName(habit?.unit) || 'unidades';
+    const weight = isWeight(habit?.unit);
+    const mode: HabitMetricMode = !numericHabit || habitMode === 'days' ? 'days' : weight ? 'latest' : 'sum';
+    const habitUnit = mode === 'latest' ? 'kg' : mode === 'days' ? 'días' : unitName(habit?.unit) || 'unidades';
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -218,7 +219,7 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
             if (kind === 'habit') {
                 await onSubmit({
                     kind, habitId, habitMode: mode, targetValue: Number(targetValue), unit: habitUnit,
-                    label: label.trim() || (habit ? `${habit.name} · ${mode === 'days' ? 'días cumplidos' : `total de ${habitUnit}`}` : ''),
+                    label: label.trim() || (habit ? `${habit.name} · ${mode === 'latest' ? 'último registro' : mode === 'days' ? 'días cumplidos' : `total de ${habitUnit}`}` : ''),
                 });
             } else if (kind === 'manual') {
                 await onSubmit({ kind, label: label.trim(), unit: unit.trim() || null, startValue: Number(startValue || 0), targetValue: Number(targetValue) });
@@ -265,13 +266,14 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
                         <select value={mode} onChange={e => setHabitMode(e.target.value as HabitMetricMode)} disabled={!numericHabit}
                             className={cn(inputCls, "mt-1 font-normal")}>
                             <option value="days">Días cumplidos</option>
-                            {numericHabit && <option value="sum">Total de {unitName(habit?.unit) || 'unidades'}</option>}
+                            {weight && <option value="latest">Último peso</option>}
+                            {numericHabit && !weight && <option value="sum">Total de {unitName(habit?.unit) || 'unidades'}</option>}
                         </select>
                     </label>
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400">
                         Meta del año ({habitUnit})
-                        <input type="number" min="1" value={targetValue} onChange={e => setTargetValue(e.target.value)}
-                            placeholder={mode === 'days' ? 'ej. 250' : 'ej. 6000'} className={cn(inputCls, "mt-1 font-normal")} />
+                        <input type="number" min="1" step="any" value={targetValue} onChange={e => setTargetValue(e.target.value)}
+                            placeholder={mode === 'latest' ? 'ej. 72' : mode === 'days' ? 'ej. 250' : 'ej. 6000'} className={cn(inputCls, "mt-1 font-normal")} />
                     </label>
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400">
                         Nombre (opcional)
@@ -349,6 +351,8 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
     let detail: React.ReactNode;
     if (metric.kind === 'checklist') {
         detail = `${metric.current} de ${metric.milestones.length} hitos`;
+    } else if (metric.habitMode === 'latest') {
+        detail = metric.checkins.length ? <>{fmtNum(metric.current)} kg · meta {fmtNum(metric.targetValue ?? 0)}</> : <>Sin registros · meta {fmtNum(metric.targetValue ?? 0)} kg</>;
     } else {
         detail = <>{fmtNum(metric.current)} / {fmtNum(metric.targetValue ?? 0)} {metric.unit}</>;
         if (metric.kind === 'habit' && metric.habitMode === 'sum' && /min/i.test(metric.unit ?? '')) {
@@ -359,8 +363,28 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
     const chartData = useMemo(() => (
         metric.kind === 'manual'
             ? [{ date: null as string | null, value: metric.startValue }, ...metric.checkins.map(c => ({ date: c.date as string | null, value: c.value }))]
-            : []
+            : metric.habitMode === 'latest' ? metric.checkins.map(c => ({ date: c.date as string | null, value: c.value }))
+                : []
     ), [metric, year]);
+
+    const chart = chartData.length >= 2 && (
+        <div className="h-20 -mx-1">
+            <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
+                    <YAxis hide domain={['auto', 'auto']} />
+                    {metric.targetValue != null && <ReferenceLine y={metric.targetValue} stroke="#f59e0b" strokeDasharray="4 3" />}
+                    <Tooltip
+                        formatter={(v) => [`${fmtNum(Number(v))} ${metric.unit ?? ''}`, metric.label]}
+                        labelFormatter={(_, p) => {
+                            const d = p?.[0]?.payload?.date as string | null | undefined;
+                            return d ? format(parseLocalDate(d), "d 'de' MMM", { locale: es }) : 'Inicio';
+                        }}
+                    />
+                    <Line type="monotone" dataKey="value" stroke="#6366f1" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
+                </LineChart>
+            </ResponsiveContainer>
+        </div>
+    );
 
     return (
         <div className="group/metric py-3 first:pt-0">
@@ -386,26 +410,11 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
                 </p>
             )}
 
+            {metric.habitMode === 'latest' && chart}
+
             {metric.kind === 'manual' && (
                 <div className="mt-2 space-y-2">
-                    {chartData.length >= 2 && (
-                        <div className="h-20 -mx-1">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <LineChart data={chartData} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-                                    <YAxis hide domain={['auto', 'auto']} />
-                                    {metric.targetValue != null && <ReferenceLine y={metric.targetValue} stroke="#f59e0b" strokeDasharray="4 3" />}
-                                    <Tooltip
-                                        formatter={(v) => [`${fmtNum(Number(v))} ${metric.unit ?? ''}`, metric.label]}
-                                        labelFormatter={(_, p) => {
-                                            const d = p?.[0]?.payload?.date as string | null | undefined;
-                                            return d ? format(parseLocalDate(d), "d 'de' MMM", { locale: es }) : 'Inicio';
-                                        }}
-                                    />
-                                    <Line type="monotone" dataKey="value" stroke="#6366f1" strokeWidth={2} dot={{ r: 2 }} isAnimationActive={false} />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        </div>
-                    )}
+                    {chart}
                     <form
                         className="flex flex-wrap items-center gap-2"
                         onSubmit={e => {

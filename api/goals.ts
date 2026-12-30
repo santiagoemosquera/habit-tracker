@@ -2,7 +2,7 @@ import { db } from '../src/db/index.js';
 import { goals, goalMetrics, goalCheckins, goalMilestones, habits } from '../src/db/schema.js';
 import { eq } from 'drizzle-orm';
 import { loadGoals } from '../src/game/goals.js';
-import { toAttributes } from '../src/game/rules.js';
+import { isWeight, toAttributes } from '../src/game/rules.js';
 
 /** Keeps the legacy single `attribute` in sync with the list of virtues. */
 const withVirtues = (fields: Record<string, any>) => {
@@ -58,7 +58,8 @@ async function validateMetric(fields: Record<string, any>, kind: string) {
         if (!fields.habitId) throw new GameError('Elegí un hábito');
         const [habit] = await db.select().from(habits).where(eq(habits.id, fields.habitId));
         if (!habit) throw new GameError('Hábito no encontrado');
-        fields.habitMode = fields.habitMode === 'days' ? 'days' : 'sum';
+        if (isWeight(habit.unit) && fields.habitMode !== 'days') fields.habitMode = 'latest';
+        else fields.habitMode = fields.habitMode === 'days' ? 'days' : 'sum';
         fields.startValue = 0;
         if (!(fields.targetValue > 0)) throw new GameError('La meta tiene que ser mayor a 0');
     }

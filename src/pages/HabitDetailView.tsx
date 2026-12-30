@@ -8,7 +8,7 @@ import MonthCalendar from '../components/CalendarView';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { getWeeklyStats, getMonthlyStats, getYearlyStats } from '../utils/chartUtils';
 import { calculateMonthlyCompliance } from '../utils/statsUtils';
-import { amountText, describeHabit, unitLabel, isDuration } from '../game/rules';
+import { amountText, describeHabit, unitLabel, isDuration, isWeight, parseAmount } from '../game/rules';
 
 type Tab = 'week' | 'month' | 'year';
 
@@ -34,17 +34,13 @@ const HabitDetailView = () => {
     const compliance = calculateMonthlyCompliance(habit, habitLogs);
 
     // Dynamic Chart Data
-    let chartData;
-    switch (activeTab) {
-        case 'week':
-            chartData = getWeeklyStats(habitLogs);
-            break;
-        case 'month':
-            chartData = getMonthlyStats(habitLogs);
-            break;
-        case 'year':
-            chartData = getYearlyStats(habitLogs);
-            break;
+    const weight = isWeight(habit.unit);
+    const totalsOf = { week: getWeeklyStats, month: getMonthlyStats, year: getYearlyStats }[activeTab];
+    let chartData = totalsOf(habitLogs);
+    if (weight) {
+        // Weights are averaged, not added up
+        const counts = totalsOf(habitLogs.map(l => ({ ...l, value: 1 })));
+        chartData = chartData.map((p, i) => ({ ...p, value: Math.round(p.value / (counts[i].value || 1)) }));
     }
 
     return (
@@ -136,7 +132,7 @@ const HabitDetailView = () => {
                                 />
                                 <Tooltip
                                     cursor={{ fill: 'transparent' }}
-                                    formatter={(v) => [isDuration(habit.unit) ? `${amountText(Number(v), habit.unit)} h` : `${v} ${unitLabel(habit.unit)}`.trim(), 'Total']}
+                                    formatter={(v) => [weight ? `${amountText(Number(v), habit.unit)} kg` : isDuration(habit.unit) ? `${amountText(Number(v), habit.unit)} h` : `${v} ${unitLabel(habit.unit)}`.trim(), weight ? 'Promedio' : 'Total']}
                                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
                                 />
                                 <Bar
@@ -168,6 +164,9 @@ const HabitDetailView = () => {
                                 // Direct delete without confirm for smoother UX, or keep confirm if preferred. 
                                 // User asked for "ability to delete". 
                                 toggleHabitCompletion(habit.id, dateStr, 0);
+                            } else if (weight) {
+                                const kg = parseAmount(prompt('¿Cuánto pesaste? (ej. 72,5)') ?? '', habit.unit);
+                                if (kg) toggleHabitCompletion(habit.id, dateStr, kg);
                             } else {
                                 toggleHabitCompletion(habit.id, dateStr, habit.metricType === 'boolean' ? 1 : habit.targetValue);
                             }

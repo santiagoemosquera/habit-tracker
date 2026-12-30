@@ -6,7 +6,7 @@ import { cn } from '../utils/cn';
 import type { Attribute, HabitKind } from '../types/game';
 import {
     ATTRIBUTES, ATTRIBUTE_KEYS, BAD_PRESETS, GOOD_PRESETS, WEEKDAYS, WORKDAYS, WORKING_DAYS, skipsDaysOff, attributeForTags, habitTags, toAttribute, parseActiveDays, resolveHabitValues,
-    DURATION_UNIT, amountText, isDuration, parseAmount,
+    DURATION_UNIT, WEIGHT_UNIT, amountText, isDuration, isWeight, parseAmount,
 } from '../game/rules';
 import { TagInput } from './TagChips';
 
@@ -30,6 +30,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
     const [targetValue, setTargetValue] = useState<number>(initialHabit?.targetValue || 1);
     const [unit, setUnit] = useState(initialHabit?.unit || '');
     const duration = metricType === 'numeric' && isDuration(unit);
+    const weight = metricType === 'numeric' && isWeight(unit);
     const [targetText, setTargetText] = useState(amountText(initialHabit?.targetValue || 1, initialHabit?.unit)); // what is typed for a duration target
     const targetInvalid = duration && !parseAmount(targetText, unit);
     const shown = (value: number) => (duration ? `${amountText(value, unit)} h` : `${value} ${unit}`.trim());
@@ -64,9 +65,10 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
 
     const changeMetric = (next: string) => {
         const toDuration = next === 'duration';
-        if (toDuration !== duration) {
+        const toWeight = next === 'weight';
+        if (toDuration !== duration || toWeight !== weight) {
             const value = toDuration ? 60 : 1;
-            setUnit(toDuration ? DURATION_UNIT : '');
+            setUnit(toDuration ? DURATION_UNIT : toWeight ? WEIGHT_UNIT : '');
             setTargetValue(value);
             setTargetText(amountText(value, DURATION_UNIT));
             setMinValue('');
@@ -212,13 +214,14 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                         <div>
                             <label className="block text-sm font-bold text-slate-700 mb-2">¿Cómo lo medís?</label>
                             <select
-                                value={duration ? 'duration' : metricType}
+                                value={duration ? 'duration' : weight ? 'weight' : metricType}
                                 onChange={(e) => changeMetric(e.target.value)}
                                 className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all appearance-none"
                             >
                                 <option value="boolean">Sí / No</option>
                                 <option value="numeric">Cantidad</option>
                                 <option value="duration">Horas y minutos (7:30)</option>
+                                <option value="weight">Peso corporal (72,5 kg)</option>
                             </select>
                         </div>
                     </div>
@@ -255,12 +258,13 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                                     );
                                 })}
                             </div>
-                            {activeDays && <p className="mt-1.5 text-xs text-slate-400">{workingOnly ? 'Lunes a viernes, salvo feriados y los días no laborables que cargues en Hábitos. ' : ''}Los días libres no cuentan como incumplidos ni cortan la racha.</p>}
+                            {activeDays && <p className="mt-1.5 text-xs text-slate-400">{workingOnly ? 'Lunes a viernes, salvo feriados y los días no laborables que cargues en Configuración. ' : ''}Los días libres no cuentan como incumplidos ni cortan la racha.</p>}
                         </div>
                     )}
 
                     {/* Conditional Fields */}
-                    {(frequency !== 'daily' || metricType === 'numeric') && (
+                    {weight && <p className="text-xs text-slate-500">Anotás cuánto pesás y, con cualquier valor, cuenta como cumplido.</p>}
+                    {(frequency !== 'daily' || (metricType === 'numeric' && !weight)) && (
                         <div className="p-4 bg-slate-50 rounded-xl space-y-4 border border-slate-100">
                             {frequency !== 'daily' && (
                                 <div>
@@ -280,7 +284,7 @@ const AddHabitModal: React.FC<AddHabitModalProps> = ({ onClose, initialHabit, in
                                 </div>
                             )}
 
-                            {metricType === 'numeric' && (
+                            {metricType === 'numeric' && !weight && (
                                 <div>
                                     <label className="block text-sm font-medium text-slate-600 mb-2">Objetivo por día</label>
                                     {duration ? (
