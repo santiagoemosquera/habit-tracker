@@ -173,6 +173,7 @@ export interface Goal {
     title: string;
     description: string | null;
     year: number;
+    deadline: string | null; // yyyy-MM-dd; null = end of the year
     attribute: Attribute | null; // first virtue (legacy)
     attributes: Attribute[];
     order: number;

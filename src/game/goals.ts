@@ -2,7 +2,7 @@
 import { db } from '../db/index.js';
 import { goals, goalMetrics, goalCheckins, goalMilestones, habits, habitLogs, quests } from '../db/schema.js';
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
-import { WEIGHT_SCALE, average, isLogCompleted, metricProgress, toAttributes } from './rules.js';
+import { WEIGHT_SCALE, average, goalEnd, isLogCompleted, metricProgress, toAttributes } from './rules.js';
 import type { Goal, GoalMetric } from '../types/game';
 
 type MetricRow = typeof goalMetrics.$inferSelect;
@@ -43,9 +43,9 @@ export async function loadGoals(ids?: string[]): Promise<Goal[]> {
         )) : [],
     ]);
 
-    const habitValue = (m: MetricRow, year: number, habit: HabitRow | undefined, all: LogRow[]) => {
+    const habitValue = (m: MetricRow, goal: { year: number; deadline: string | null }, habit: HabitRow | undefined, all: LogRow[]) => {
         if (!habit) return 0;
-        const yearLogs = all.filter(l => l.habitId === habit.id && l.date.startsWith(`${year}-`));
+        const yearLogs = all.filter(l => l.habitId === habit.id && l.date >= `${goal.year}-01-01` && l.date <= goalEnd(goal));
         return m.habitMode === 'days'
             ? yearLogs.filter(l => isLogCompleted(habit, l.value)).length
             : yearLogs.reduce((acc, l) => acc + l.value, 0);
@@ -63,7 +63,7 @@ export async function loadGoals(ids?: string[]): Promise<Goal[]> {
                 current = mMilestones.filter(s => s.done).length;
                 progress = mMilestones.length ? current / mMilestones.length : 0;
             } else if (m.kind === 'habit' && m.habitMode === 'latest') {
-                points = logs.filter(l => l.habitId === m.habitId && l.value > 0 && l.date <= `${goal.year}-12-31`)
+                points = logs.filter(l => l.habitId === m.habitId && l.value > 0 && l.date <= goalEnd(goal))
                     .sort((a, b) => a.date.localeCompare(b.date))
                     .map(l => ({ id: l.date, metricId: m.id, date: l.date, value: l.value / WEIGHT_SCALE, note: null, createdAt: m.createdAt }));
                 if (points.length > 0) {
@@ -72,7 +72,7 @@ export async function loadGoals(ids?: string[]): Promise<Goal[]> {
                     progress = metricProgress(startValue, m.targetValue, current);
                 }
             } else if (m.kind === 'habit') {
-                current = habitValue(m, goal.year, habitRows.find(h => h.id === m.habitId), logs);
+                current = habitValue(m, goal, habitRows.find(h => h.id === m.habitId), logs);
                 progress = metricProgress(0, m.targetValue, current);
             } else {
                 current = mCheckins.length ? mCheckins[mCheckins.length - 1].value : m.startValue;

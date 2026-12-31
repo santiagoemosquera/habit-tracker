@@ -485,9 +485,13 @@ export function metricProgress(start: number, target: number | null | undefined,
 
 export const average = (parts: number[]) => (parts.length === 0 ? 0 : parts.reduce((a, b) => a + b, 0) / parts.length);
 
-/** Share of the year already elapsed on a date (for "en ritmo / atrasado"). */
-export function yearElapsed(year: number, today: Date) {
+/** Last day that counts for a goal: its deadline or the end of its year. */
+export const goalEnd = (goal: { year: number; deadline?: string | null }) => goal.deadline ?? `${goal.year}-12-31`;
+
+/** Share of the year (or of the time up to `lastDay`) already elapsed on a date (for "en ritmo / atrasado"). */
+export function yearElapsed(year: number, today: Date, lastDay = `${year}-12-31`) {
     const start = new Date(year, 0, 1).getTime();
-    const end = new Date(year + 1, 0, 1).getTime();
+    const [y, m, d] = lastDay.split('-').map(Number);
+    const end = new Date(y, m - 1, d + 1).getTime();
     return Math.max(0, Math.min(1, (today.getTime() - start) / (end - start)));
 }

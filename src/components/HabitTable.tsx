@@ -2,9 +2,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { useHabits } from '../context/HabitContext';
-import { amountText, habitTags, isBadHabit, isTypedText, isWeight, parseAmount } from '../game/rules';
-import { X } from 'lucide-react';
-import { buildPeriods, dayCell, formatAmount, habitStart, isSessionHabit, loggableDays, sessionProgress, sessionTotal, periodCell, periodEdits, sessionCell, showsIn, type Cell, type Period, type TableView, type Tone } from '../utils/habitTable';
+import { amountText, isBadHabit, isTypedText, isWeight, parseAmount } from '../game/rules';
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { BAD_GROUP, buildPeriods, groupColumns, moveColumn, moveGroup, dayCell, formatAmount, habitStart, isSessionHabit, loggableDays, sessionProgress, sessionTotal, periodCell, periodEdits, sessionCell, showsIn, type Cell, type Period, type TableView, type Tone } from '../utils/habitTable';
 import { cn } from '../utils/cn';
 import type { Habit } from '../types';
 
@@ -88,6 +88,18 @@ const EditableCell: React.FC<{ habit: Habit; cell: Cell; value: number; label: s
     );
 };
 
+/** The two arrows that move a column or a group in ordering mode. */
+const MoveArrows: React.FC<{ name: string; onLeft?: () => void; onRight?: () => void }> = ({ name, onLeft, onRight }) => (
+    <span className="flex justify-center gap-1">
+        {([[onLeft, 'izquierda', ChevronLeft], [onRight, 'derecha', ChevronRight]] as const).map(([move, side, Icon]) => (
+            <button key={side} type="button" disabled={!move} onClick={move} aria-label={`Mover ${name} a la ${side}`}
+                className="p-1 rounded text-slate-600 dark:text-slate-300 hover:bg-indigo-200 dark:hover:bg-indigo-800 disabled:opacity-25">
+                <Icon size={18} />
+            </button>
+        ))}
+    </span>
+);
+
 /** Logs a "N times per week/month" habit day by day. */
 const PeriodEditor: React.FC<{ habit: Habit; period: Period; values: Map<string, number>; today: string; onSave: (date: string, value: number) => void; onClose: () => void }> = ({ habit, period, values, today, onSave, onClose }) => {
     const summary = periodCell(habit, values, period, today);
@@ -128,7 +140,10 @@ const PeriodEditor: React.FC<{ habit: Habit; period: Period; values: Map<string,
 
 /** Spreadsheet view of the given habits: one row per period, one column per habit, grouped by first tag. */
 const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
-    const { logs, toggleHabitCompletion } = useHabits();
+    const { habits: everyHabit, logs, toggleHabitCompletion, reorderHabits } = useHabits();
+    const [ordering, setOrdering] = useState(false);
+    const [dragged, setDragged] = useState<string | null>(null);
+    const [dropOn, setDropOn] = useState<string | null>(null);
     const [view, setView] = useState<TableView>('day');
     const [days, setDays] = useState(7);
     const [editor, setEditor] = useState<{ habitId: string; period: Period } | null>(null);
@@ -137,14 +152,15 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
 
     const habits = useMemo(() => allHabits.filter(h => showsIn(h, view)), [allHabits, view]);
 
-    const groups = useMemo(() => {
-        const map = new Map<string, Habit[]>();
-        for (const h of [...habits.filter(h => !isBadHabit(h)), ...habits.filter(isBadHabit)]) {
-            const key = isBadHabit(h) ? 'Malos hábitos' : habitTags(h)[0] ?? 'Sin etiqueta';
-            map.set(key, [...(map.get(key) ?? []), h]);
-        }
-        return [...map.entries()];
-    }, [habits]);
+    const groups = useMemo(() => groupColumns(habits), [habits]);
+    const goodGroups = groups.filter(([name]) => name !== BAD_GROUP).map(([name]) => name);
+
+    // Moves apply to the whole list, so habits hidden by the view or the filter keep their place
+    const allOf = (bad: boolean) => everyHabit.filter(h => !h.archived && isBadHabit(h) === bad).sort((a, b) => a.order - b.order);
+    const saveOrder = (ids: string[] | null) => { if (ids) reorderHabits(ids); };
+    const placeColumn = (h: Habit, targetId?: string) => targetId ? () => saveOrder(moveColumn(allOf(isBadHabit(h)), h.id, targetId)) : undefined;
+    const placeGroup = (name: string, target?: string) => target ? () => saveOrder(moveGroup(allOf(false), name, target)) : undefined;
+    const endDrag = () => { setDragged(null); setDropOn(null); };
     const columns = groups.flatMap(([, list]) => list);
 
     const values = useMemo(() => {
@@ -192,7 +208,20 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
                         <span className="px-2 text-sm text-slate-500">días</span>
                     </div>
                 )}
+                {(columns.length > 1) && (
+                    <button onClick={() => { setOrdering(o => !o); endDrag(); }} aria-pressed={ordering}
+                        className={cn('flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-colors',
+                            ordering ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white')}>
+                        {ordering ? <><Check size={16} /> Listo</> : <><ArrowLeftRight size={16} /> Ordenar columnas</>}
+                    </button>
+                )}
             </div>
+
+            {ordering && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                    Usá las flechas o arrastrá una columna dentro de su grupo. Los grupos salen de la primera etiqueta de cada hábito: para pasarlo a otro, cambiásela.
+                </p>
+            )}
 
             {columns.length === 0 ? (
                 <p className="text-center text-slate-500 py-10">No hay hábitos para esta vista con el filtro elegido.</p>
@@ -204,16 +233,31 @@ const HabitTable: React.FC<{ habits: Habit[] }> = ({ habits: allHabits }) => {
                                 {view === 'day' ? 'Día' : view === 'month' ? 'Mes' : view === 'quarter' ? 'Trimestre' : 'Semana'}
                             </th>
                             {groups.map(([name, list]) => (
-                                <th key={name} colSpan={list.length} className={cn('px-2 py-1.5 font-bold', BORDER, HEAD)}>{name}</th>
+                                <th key={name} colSpan={list.length} className={cn('px-2 py-1.5 font-bold', BORDER, HEAD)}>
+                                    {name}
+                                    {ordering && name !== BAD_GROUP && goodGroups.length > 1 && (
+                                        <MoveArrows name={`el grupo ${name}`}
+                                            onLeft={placeGroup(name, goodGroups[goodGroups.indexOf(name) - 1])}
+                                            onRight={placeGroup(name, goodGroups[goodGroups.indexOf(name) + 1])} />
+                                    )}
+                                </th>
                             ))}
                         </tr>
                         <tr>
-                            {columns.map(h => (
-                                <th key={h.id} className={cn('px-2 py-1.5 font-semibold min-w-24 max-w-40 align-bottom leading-tight', BORDER, HEAD)}>
-                                    <Link to={`/habits/${h.id}`} className="hover:underline">{h.name}</Link>
+                            {groups.flatMap(([, list]) => list.map((h, i) => (
+                                <th key={h.id}
+                                    draggable={ordering}
+                                    onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', h.name); setDragged(h.id); }}
+                                    onDragOver={e => { if (dragged && list.some(x => x.id === dragged)) { e.preventDefault(); setDropOn(h.id); } }}
+                                    onDrop={e => { e.preventDefault(); const from = list.find(x => x.id === dragged); if (from) placeColumn(from, h.id)?.(); endDrag(); }}
+                                    onDragEnd={endDrag}
+                                    className={cn('px-2 py-1.5 font-semibold min-w-24 max-w-40 align-bottom leading-tight', BORDER, HEAD,
+                                        ordering && 'cursor-grab', dragged === h.id && 'opacity-50', dropOn === h.id && dragged !== h.id && 'outline-2 -outline-offset-2 outline-indigo-500')}>
+                                    {ordering ? h.name : <Link to={`/habits/${h.id}`} className="hover:underline">{h.name}</Link>}
+                                    {ordering && list.length > 1 && <MoveArrows name={h.name} onLeft={placeColumn(h, list[i - 1]?.id)} onRight={placeColumn(h, list[i + 1]?.id)} />}
                                     {view === 'day' && isSessionHabit(h) && <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">{sessionProgress(h, values.get(h.id)!, todayStr)}</span>}
                                 </th>
-                            ))}
+                            )))}
                         </tr>
                     </thead>
                     <tbody>

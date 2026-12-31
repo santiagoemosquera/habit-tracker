@@ -14,7 +14,7 @@ const withVirtues = (fields: Record<string, any>) => {
 };
 import { GameError, deleteGoal, syncGoalRewards } from '../src/game/engine.js';
 
-const GOAL_FIELDS = ['title', 'description', 'year', 'attributes', 'order'] as const;
+const GOAL_FIELDS = ['title', 'description', 'year', 'deadline', 'attributes', 'order'] as const;
 const METRIC_FIELDS = ['label', 'habitId', 'habitMode', 'startValue', 'targetValue', 'unit', 'order'] as const;
 const METRIC_KINDS = ['habit', 'manual', 'checklist'];
 
@@ -24,6 +24,13 @@ const pick = (body: any, keys: readonly string[]) => {
         if (body?.[key] !== undefined) out[key] = body[key] === '' ? null : body[key];
     }
     return out;
+};
+
+/** A goal belongs to the year of its deadline. */
+const checkDeadline = (fields: Record<string, any>) => {
+    if (fields.deadline == null) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.deadline) || isNaN(Date.parse(fields.deadline))) throw new GameError('Fecha límite inválida');
+    fields.year = Number(fields.deadline.slice(0, 4));
 };
 
 const num = (v: unknown) => {
@@ -97,12 +104,14 @@ export default async function handler(req: any, res: any) {
                 const fields = withVirtues(pick(body, GOAL_FIELDS));
                 if (!fields.title?.trim()) return res.status(400).json({ message: 'Falta el título' });
                 fields.year = Number(fields.year) || new Date().getFullYear();
+                checkDeadline(fields);
                 const [goal] = await db.insert(goals).values(fields as any).returning();
                 return respond(goal.id, 201);
             }
             case 'update': {
                 const fields = withVirtues(pick(body, GOAL_FIELDS));
                 if (fields.year != null) fields.year = Number(fields.year);
+                checkDeadline(fields);
                 await db.update(goals).set(fields).where(eq(goals.id, id));
                 return respond(id);
             }

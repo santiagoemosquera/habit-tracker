@@ -122,6 +122,7 @@ export const goals = pgTable("goals", {
     title: text("title").notNull(),
     description: text("description"),
     year: integer("year").notNull(),
+    deadline: date("deadline"), // optional: e.g. race day; defaults to the end of the year
     attribute: text("attribute"), // legacy: mirrors the first of `attributes`
     attributes: text("attributes").array().notNull().default(sql`'{}'::text[]`),
     order: integer("order").notNull().default(0),

@@ -2,7 +2,7 @@ import { addDays, differenceInCalendarDays, endOfMonth, endOfQuarter, endOfWeek,
 import { es } from 'date-fns/locale';
 import type { Habit } from '../types';
 import { localDay } from './dateHelpers';
-import { COMBO_THRESHOLD, amountText, isActiveOn, isBadHabit, isDuration, isLimit, isWeight, isLogCompleted, isLogSatisfied, logTier, skipsDaysOff, slipsOf, timesDone, unitLabel } from '../game/rules';
+import { COMBO_THRESHOLD, amountText, habitTags, isActiveOn, isBadHabit, isDuration, isLimit, isWeight, isLogCompleted, isLogSatisfied, logTier, skipsDaysOff, slipsOf, timesDone, unitLabel } from '../game/rules';
 import { holidayName, isDayOff } from '../game/holidays';
 
 export type TableView = 'day' | 'week' | 'month' | 'quarter';
@@ -214,4 +214,42 @@ export function periodEdits(values: Map<string, number>, period: Pick<Period, 'f
     const dates = [...values.keys()].filter(d => d >= period.from && d <= period.to).sort();
     const day = dates.pop() ?? minStr(period.to, today);
     return [...dates.map(date => ({ date, value: 0 })), { date: day, value }];
+}
+
+export const BAD_GROUP = 'Malos hábitos';
+const groupKey = (h: Habit) => (isBadHabit(h) ? BAD_GROUP : habitTags(h)[0] ?? 'Sin etiqueta');
+
+/** Columns grouped by first tag, in order of first appearance; bad habits always last. */
+export function groupColumns(habits: Habit[]): [string, Habit[]][] {
+    const map = new Map<string, Habit[]>();
+    for (const h of [...habits.filter(h => !isBadHabit(h)), ...habits.filter(isBadHabit)]) {
+        map.set(groupKey(h), [...(map.get(groupKey(h)) ?? []), h]);
+    }
+    return [...map.entries()];
+}
+
+function moveTo<T>(list: T[], from: number, to: number) {
+    const next = [...list];
+    next.splice(to, 0, ...next.splice(from, 1));
+    return next;
+}
+
+/** Ids of the whole list after moving a column to the place of another one of its group (null = not possible). */
+export function moveColumn(habits: Habit[], id: string, targetId: string): string[] | null {
+    const groups = groupColumns(habits);
+    const group = groups.find(([, list]) => list.some(h => h.id === id));
+    const from = group?.[1].findIndex(h => h.id === id) ?? -1;
+    const to = group?.[1].findIndex(h => h.id === targetId) ?? -1;
+    if (!group || from < 0 || to < 0 || from === to) return null;
+    group[1] = moveTo(group[1], from, to);
+    return groups.flatMap(([, list]) => list.map(h => h.id));
+}
+
+/** Same, moving a whole group of columns. */
+export function moveGroup(habits: Habit[], key: string, targetKey: string): string[] | null {
+    const groups = groupColumns(habits);
+    const from = groups.findIndex(([k]) => k === key);
+    const to = groups.findIndex(([k]) => k === targetKey);
+    if (from < 0 || to < 0 || from === to) return null;
+    return moveTo(groups, from, to).flatMap(([, list]) => list.map(h => h.id));
 }

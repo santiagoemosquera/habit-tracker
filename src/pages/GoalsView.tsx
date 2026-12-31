@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { format } from 'date-fns';
+import { differenceInCalendarDays, differenceInCalendarMonths, eachDayOfInterval, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
     Check, ChevronLeft, ChevronRight, Hash, ListChecks, Pencil, Plus, Scroll, Target, Trash2, TrendingUp, Trophy, X,
@@ -9,8 +9,9 @@ import { Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } f
 import { api } from '../api/client';
 import { todayStr, useGame } from '../context/GameContext';
 import { useHabits } from '../context/HabitContext';
-import { ATTRIBUTES, ATTRIBUTE_KEYS, average, isDuration, isWeight, yearElapsed } from '../game/rules';
+import { ATTRIBUTES, ATTRIBUTE_KEYS, average, goalEnd, isActiveOn, isDuration, isWeight, yearElapsed } from '../game/rules';
 import type { Attribute, Goal, GoalMetric, GoalMetricInput, GoalMetricKind, HabitMetricMode } from '../types/game';
+import type { Habit } from '../types';
 import { parseLocalDate } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
 
@@ -66,12 +67,13 @@ const ProgressRing: React.FC<{ progress: number; size?: number }> = ({ progress,
 const PaceBadge: React.FC<{ goal: Goal }> = ({ goal }) => {
     const now = new Date();
     if (goal.year !== now.getFullYear() || goal.progress >= 1) return null;
-    const expected = yearElapsed(goal.year, now);
+    const expected = yearElapsed(goal.year, now, goalEnd(goal));
+    if (expected >= 1) return null;
     const gap = goal.progress - expected;
     const ok = gap >= -0.05;
     return (
         <span
-            title={`Pasó el ${pctText(expected)} del año`}
+            title={`Pasó el ${pctText(expected)} del ${goal.deadline ? 'tiempo hasta la fecha límite' : 'año'}`}
             className={cn("text-xs font-semibold", ok ? "text-emerald-600 dark:text-emerald-400" : "text-orange-600 dark:text-orange-400")}
         >
             {ok ? (gap > 0.05 ? '● Adelantado' : '● En ritmo') : `● Atrasado ${Math.round(-gap * 100)} pts`}
@@ -82,15 +84,35 @@ const PaceBadge: React.FC<{ goal: Goal }> = ({ goal }) => {
 /** Durations are totalled in minutes. */
 const unitName = (unit?: string | null) => (isDuration(unit) ? 'minutos' : unit);
 
-/** What it takes from now on to reach a numeric target by the end of the year. */
-function neededPace(metric: GoalMetric, year: number) {
+/** Days that still count for a goal, from today (or January 1st) to its last day. */
+function goalWindow(goal: Goal, now = new Date()) {
+    const start = new Date(goal.year, 0, 1);
+    return { from: now < start ? start : now, to: parseLocalDate(goalEnd(goal)) };
+}
+
+/** How many times a habit can still be done in time, at its own frequency. */
+function timesLeft(habit: Habit, goal: Goal) {
+    const { from, to } = goalWindow(goal);
+    const days = differenceInCalendarDays(to, from) + 1;
+    if (days < 1) return 0;
+    const times = habit.goal || 1;
+    if (habit.frequency === 'weekly') return Math.ceil((days / 7) * times);
+    if (habit.frequency === 'monthly') return (differenceInCalendarMonths(to, from) + 1) * times;
+    return eachDayOfInterval({ start: from, end: to }).filter(d => isActiveOn(habit, format(d, 'yyyy-MM-dd'))).length;
+}
+
+/** Leaves some room for bad weeks, travel or illness. */
+const REALISTIC = 0.85;
+
+/** What it takes from now on to reach a numeric target by the goal's deadline or the end of its year. */
+function neededPace(metric: GoalMetric, goal: Goal) {
     if (metric.kind !== 'habit' || metric.habitMode === 'latest' || metric.targetValue == null) return null;
     const remaining = metric.targetValue - metric.current;
     if (remaining <= 0) return null;
     const now = new Date();
-    const start = now.getFullYear() < year ? new Date(year, 0, 1) : now;
-    const daysLeft = Math.max(1, Math.ceil((new Date(year + 1, 0, 1).getTime() - start.getTime()) / 86400000));
-    if (now.getFullYear() > year) return null;
+    const { from, to } = goalWindow(goal, now);
+    const daysLeft = differenceInCalendarDays(to, from) + 1;
+    if (daysLeft < 1) return null;
     if (metric.habitMode === 'days') {
         const perWeek = Math.min(7, (remaining / daysLeft) * 7);
         return `≈ ${fmtNum(perWeek)} días por semana`;
@@ -115,6 +137,7 @@ const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }
     const toggleVirtue = (key: Attribute) =>
         setAttributes(prev => (prev.includes(key) ? prev.filter(a => a !== key) : [...prev, key]));
     const [goalYear, setGoalYear] = useState(initial?.year ?? year);
+    const [deadline, setDeadline] = useState(initial?.deadline ?? '');
     const [saving, setSaving] = useState(false);
 
     const submit = async (e: React.FormEvent) => {
@@ -122,7 +145,7 @@ const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }
         if (!title.trim()) return;
         setSaving(true);
         try {
-            await onSubmit({ title: title.trim(), description: description.trim() || null, attributes, year: goalYear });
+            await onSubmit({ title: title.trim(), description: description.trim() || null, attributes, year: deadline ? Number(deadline.slice(0, 4)) : goalYear, deadline: deadline || null });
         } finally {
             setSaving(false);
         }
@@ -153,8 +176,13 @@ const GoalForm: React.FC<GoalFormProps> = ({ initial, year, onSubmit, onCancel }
             <div className="flex flex-wrap items-end gap-4">
                 <label className="text-sm font-bold text-slate-700 dark:text-slate-300">
                     Año
-                    <input type="number" value={goalYear} onChange={e => setGoalYear(parseInt(e.target.value) || year)}
-                        className="mt-1 block w-24 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent font-normal" />
+                    <input type="number" value={deadline ? Number(deadline.slice(0, 4)) : goalYear} disabled={!!deadline} onChange={e => setGoalYear(parseInt(e.target.value) || year)}
+                        className="mt-1 block w-24 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent font-normal disabled:opacity-60" />
+                </label>
+                <label className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                    Fecha límite <span className="font-normal text-slate-500">(opcional)</span>
+                    <input type="date" value={deadline} onChange={e => setDeadline(e.target.value)}
+                        className="mt-1 block px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-transparent font-normal" />
                 </label>
                 <div className="flex-1 min-w-[14rem]">
                     <span className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -271,7 +299,7 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
                         </select>
                     </label>
                     <label className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                        Meta del año ({habitUnit})
+                        Meta ({habitUnit})
                         <input type="number" min="1" step="any" value={targetValue} onChange={e => setTargetValue(e.target.value)}
                             placeholder={mode === 'latest' ? 'ej. 72' : mode === 'days' ? 'ej. 250' : 'ej. 6000'} className={cn(inputCls, "mt-1 font-normal")} />
                     </label>
@@ -328,11 +356,12 @@ const MetricForm: React.FC<MetricFormProps> = ({ initialKind = 'habit', onSubmit
 
 interface MetricViewProps {
     metric: GoalMetric;
-    year: number;
+    goal: Goal;
     run: (fn: () => Promise<GoalResult>) => void;
 }
 
-const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
+const MetricView: React.FC<MetricViewProps> = ({ metric, goal, run }) => {
+    const [target, setTarget] = useState<string | null>(null);
     const { habits } = useHabits();
     const [value, setValue] = useState('');
     const [date, setDate] = useState(todayStr());
@@ -346,6 +375,15 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
     };
 
     const habit = metric.habitId ? habits.find(h => h.id === metric.habitId) : undefined;
+    const saveTarget = (n: number) => {
+        setTarget(null);
+        if (n !== metric.targetValue) run(() => api.goals.updateMetric(metric.id, { targetValue: n }, today));
+    };
+    const validTarget = target !== null && target !== '' && !isNaN(Number(target)) && (metric.kind !== 'habit' || Number(target) > 0);
+    const left = habit && metric.kind === 'habit' && metric.habitMode === 'days' ? timesLeft(habit, goal) : null;
+    const missing = (metric.targetValue ?? 0) - metric.current;
+    const suggested = left !== null && left > 0 && missing > left ? metric.current + Math.max(1, Math.round(left * REALISTIC)) : null;
+    const pace = neededPace(metric, goal);
     const icon = metric.kind === 'habit' ? <TrendingUp size={14} /> : metric.kind === 'manual' ? <Hash size={14} /> : <ListChecks size={14} />;
 
     let detail: React.ReactNode;
@@ -365,7 +403,7 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
             ? [{ date: null as string | null, value: metric.startValue }, ...metric.checkins.map(c => ({ date: c.date as string | null, value: c.value }))]
             : metric.habitMode === 'latest' ? metric.checkins.map(c => ({ date: c.date as string | null, value: c.value }))
                 : []
-    ), [metric, year]);
+    ), [metric, goal.year]);
 
     const chart = chartData.length >= 2 && (
         <div className="h-20 -mx-1">
@@ -395,7 +433,21 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
                     {metric.kind === 'habit' && !metric.habitId && <span className="text-xs font-normal text-red-400">(hábito eliminado)</span>}
                 </span>
                 <span className="flex items-center gap-2 flex-shrink-0">
-                    <span className="text-xs text-slate-500 tabular-nums">{detail}</span>
+                    {target === null ? <span className="text-xs text-slate-500 tabular-nums">{detail}</span> : (
+                        <form className="flex items-center gap-1.5 text-xs text-slate-500" onSubmit={e => { e.preventDefault(); if (validTarget) saveTarget(Number(target)); }}>
+                            Meta
+                            <input autoFocus type="number" step="any" value={target} aria-label={`Meta de ${metric.label}`} onChange={e => setTarget(e.target.value)}
+                                onKeyDown={e => e.key === 'Escape' && setTarget(null)}
+                                className="w-20 px-2 py-1 rounded-lg border border-slate-300 dark:border-zinc-600 bg-transparent text-slate-900 dark:text-white" />
+                            <button type="submit" disabled={!validTarget} aria-label="Guardar meta" className="p-1 text-indigo-600 disabled:opacity-40"><Check size={15} /></button>
+                            <button type="button" onClick={() => setTarget(null)} aria-label="Cancelar" className="p-1 text-slate-500"><X size={15} /></button>
+                        </form>
+                    )}
+                    {metric.kind !== 'checklist' && target === null && (
+                        <button onClick={() => setTarget(String(metric.targetValue ?? ''))} className="opacity-0 group-hover/metric:opacity-100 focus-visible:opacity-100 touch:opacity-100 p-0.5 text-slate-400 hover:text-indigo-600" title="Cambiar la meta" aria-label={`Cambiar la meta de ${metric.label}`}>
+                            <Pencil size={13} />
+                        </button>
+                    )}
                     <button onClick={remove} className="opacity-0 group-hover/metric:opacity-100 touch:opacity-100 p-0.5 text-slate-300 hover:text-red-500" title="Eliminar métrica">
                         <Trash2 size={13} />
                     </button>
@@ -406,7 +458,13 @@ const MetricView: React.FC<MetricViewProps> = ({ metric, year, run }) => {
             {metric.kind === 'habit' && habit && (
                 <p className="mt-1.5 text-[11px] text-slate-400">
                     Se actualiza con <Link to={`/habits/${habit.id}`} className="underline hover:text-indigo-500">{habit.name}</Link>
-                    {neededPace(metric, year) && <> · para llegar: <b className="font-semibold text-slate-500 dark:text-slate-400">{neededPace(metric, year)}</b></>}
+                    {pace && suggested === null && <> · para llegar: <b className="font-semibold text-slate-500 dark:text-slate-400">{pace}</b></>}
+                </p>
+            )}
+            {suggested !== null && (
+                <p className="mt-1.5 text-xs text-orange-700 dark:text-orange-400">
+                    No llegás: hasta el {format(parseLocalDate(goalEnd(goal)), "d 'de' MMMM", { locale: es })} entran unas {left} más, al ritmo del hábito.{' '}
+                    <button onClick={() => saveTarget(suggested)} className="font-bold underline">Bajar la meta a {suggested}</button>
                 </p>
             )}
 
@@ -549,6 +607,12 @@ const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit })
                     <h3 className="font-bold text-lg leading-snug text-slate-900 dark:text-slate-100">{goal.title}</h3>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
                         {virtues.map(v => <span key={v.label} className="text-xs text-slate-500" title={v.hint}>{v.icon} {v.label}</span>)}
+                        {goal.deadline && (
+                            <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                📅 {format(parseLocalDate(goal.deadline), "d 'de' MMMM", { locale: es })}
+                                {goal.deadline >= todayStr() && ` · faltan ${differenceInCalendarDays(parseLocalDate(goal.deadline), new Date())} días`}
+                            </span>
+                        )}
                         <PaceBadge goal={goal} />
                     </div>
                     {goal.description && <p className="text-sm text-slate-500 mt-2 whitespace-pre-line">{goal.description}</p>}
@@ -582,7 +646,7 @@ const GoalCard: React.FC<GoalCardProps> = ({ goal, onChange, onRemove, onEdit })
                     </div>
                 ) : (
                     <div className="divide-y divide-slate-100 dark:divide-zinc-800">
-                        {goal.metrics.map(m => <MetricView key={m.id} metric={m} year={goal.year} run={run} />)}
+                        {goal.metrics.map(m => <MetricView key={m.id} metric={m} goal={goal} run={run} />)}
 
                         {goal.quests.length > 0 && (
                             <div className="py-3 first:pt-0">

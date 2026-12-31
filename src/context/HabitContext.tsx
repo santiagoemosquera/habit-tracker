@@ -34,6 +34,7 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const { applyGame } = useGame();
+    const reorderQueue = useRef<Promise<unknown>>(Promise.resolve());
 
     // Initial Fetch
     useEffect(() => {
@@ -134,6 +135,7 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     const removeTag = (tag: string) => retag(tag, null);
 
     const reorderHabits = async (orderedIds: string[]) => {
+        const changed = orderedIds.map((id, order) => ({ id, order })).filter(c => habits.find(h => h.id === c.id)?.order !== c.order);
         const orderById = new Map(orderedIds.map((id, index) => [id, index]));
 
         // Optimistic update
@@ -142,9 +144,10 @@ export const HabitProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         ));
 
         try {
-            await Promise.all(
-                orderedIds.map((id, index) => api.habits.update(id, { order: index }))
-            );
+            // One reorder at a time, so quick consecutive moves are saved in order
+            const saved = reorderQueue.current.then(() => Promise.all(changed.map(c => api.habits.update(c.id, { order: c.order }))));
+            reorderQueue.current = saved.catch(() => undefined);
+            await saved;
         } catch (err) {
             console.error(err);
             setError('Failed to reorder habits');
