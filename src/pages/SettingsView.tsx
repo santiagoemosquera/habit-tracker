@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { useGame } from '../context/GameContext';
+import InstallSection from '../components/InstallSection';
 import DaysOffSection from '../components/DaysOffSection';
 
 const SettingsView: React.FC = () => {
@@ -27,6 +28,8 @@ const SettingsView: React.FC = () => {
     return (
         <div className="p-4 space-y-6">
             <h2 className="text-3xl font-black text-slate-900 dark:text-white">Configuración</h2>
+
+            <InstallSection />
 
             <DaysOffSection />
 
